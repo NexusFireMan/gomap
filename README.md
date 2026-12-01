@@ -749,7 +749,7 @@ with a 65535 host-port scan cap applied to responding hosts after CIDR discovery
 and explicit resource-limit failures. Initial
 target autofill reads the phone's active-network local address only; it remains
 editable and never starts a scan. Full-range physical resource validation remains
-pending; see the Android guide for bounds and foreground-only behavior.
+pending; see the Android guide for service lifetime, scope bounds and power limits.
 Discovery and port phases show delivered-result progress and elapsed time.
 Visible port results are grouped by host in collapsible sections with observed
 open counts and unambiguous disclosed names; filtering does not discard export evidence.
