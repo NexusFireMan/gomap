@@ -732,8 +732,37 @@ the mobile global cap. No ports/hosts or detection modes are silently omitted.
 
 This is a resource-conscious starting point, not a claim of lower battery use,
 faster full scans or certified Android support. Physical Termux validation,
-Android distribution/updating and an APK remain separate tasks. See the
+Android distribution/updating remain separate tasks. See the
 [Termux setup, limits and test checklist](docs/TERMUX.md).
+
+The separate [native Android prototype](docs/ANDROID.md) builds a Kotlin/Compose
+development APK with a Go CONNECT bridge, native service/banner detection,
+bounded IP/CIDR host discovery, explicit authorization, Start/Stop, host/port
+filtering, separate coverage and user-requested JSON export. It uses minimum
+Android 12/API 31, target API 37 and ARM64/x86_64 native libraries. Host tests and
+static artifact checks cover the development build. The CONNECT/UI and initial
+CIDR/service flows have user-reported validation on Pixel 8 Pro/GrapheneOS/Android 17;
+new profile/autofill/full-range device validation and public distribution remain pending. This is not a
+mobile equivalent of every CLI mode.
+The port dropdown offers Custom, Common (1000 curated ports) and All (1-65535),
+with a 65535 host-port scan cap applied to responding hosts after CIDR discovery
+and explicit resource-limit failures. Initial
+target autofill reads the phone's active-network local address only; it remains
+editable and never starts a scan. Full-range physical resource validation remains
+pending; see the Android guide for service lifetime, scope bounds and power limits.
+Discovery and port phases show delivered-result progress and elapsed time.
+Visible port results are grouped by host in collapsible sections with observed
+open counts and unambiguous disclosed names; filtering does not discard export evidence.
+Explicit Start runs through a foreground service with Stop notification and bounded
+CPU wake time, so locking the screen no longer cancels the scan. Doze, OEM power
+restrictions and network loss remain device-validation concerns; see the Android guide.
+Scan settings add Conservative/Balanced/Fast pacing and worker budgets with an
+adjustable port CONNECT timeout. Balanced preserves existing defaults; exports
+retain the selected parameters and native applied settings for comparison.
+Debug APKs also enable optional local DEV diagnostics: bounded process CPU/memory,
+battery/thermal and screen-state samples included in explicit JSON exports. These
+are observational metrics, not app-exclusive energy measurements; see the
+[phone measurement procedure](docs/ANDROID.md#dev-measurements-without-usb).
 
 ## Responsible Use
 
