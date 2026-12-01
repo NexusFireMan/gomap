@@ -23,7 +23,7 @@ func TestSurveyBudgetAfterDiscovery(t *testing.T) {
 			}
 			var discoveries, scans atomic.Int32
 			events, final := readSurvey(t, startSurvey(plan, func(_ context.Context, host string, ports []int, opts scanner.ConnectOptions, emit func(scanner.ScanResult) error) (scanner.ConnectSummary, error) {
-				if opts.Timeout != 0 {
+				if opts.Workers == 1 {
 					discoveries.Add(1)
 					if active[host] {
 						return scanner.ConnectSummary{}, emit(scanner.ScanResult{Port: 443, State: "closed"})

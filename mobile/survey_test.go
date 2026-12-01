@@ -71,7 +71,7 @@ func TestSurveyHostIdentityCoverageAndRefusedDiscovery(t *testing.T) {
 		mu.Lock()
 		limiters = append(limiters, opts.AttemptLimiter)
 		mu.Unlock()
-		if opts.Timeout != 0 {
+		if opts.Workers == 1 {
 			if host == "10.0.11.1" {
 				return scanner.ConnectSummary{}, emit(scanner.ScanResult{Port: 443, State: "closed", Evidence: "TCP connection refused"})
 			}
@@ -119,7 +119,7 @@ func TestSurveyDiscoveryOnlyAndSamePortAcrossHosts(t *testing.T) {
 		plan, _ := planSurvey("10.0.11.0/30", "443", true, only)
 		runner := func(_ context.Context, _ string, _ []int, opts scanner.ConnectOptions, emit func(scanner.ScanResult) error) (scanner.ConnectSummary, error) {
 			err := emit(scanner.ScanResult{Port: 443, State: "open", IsOpen: true, Evidence: "TCP connection established"})
-			if opts.Timeout != 0 {
+			if opts.Workers == 1 {
 				return scanner.ConnectSummary{}, err
 			}
 			return scanner.ConnectSummary{Requested: 1, Completed: 1, Open: 1}, err

@@ -29,6 +29,14 @@
     <string name="all_results">Abiertos + filtrados</string>
     <string name="open_results">Abiertos</string>
     <string name="results">Resultados</string>
+    <string name="scan_settings">Ajustes de escaneo</string>
+    <string name="performance_profile">Perfil de rendimiento</string>
+    <string name="performance_conservative">Conservador</string>
+    <string name="performance_balanced">Equilibrado</string>
+    <string name="performance_fast">Rápido</string>
+    <string name="timeout_label">Espera de conexión</string>
+    <string name="connect_timeout">Espera de conexión TCP: %1$d ms</string>
+    <string name="applied_settings">Concurrencia máxima: %1$d · inicios/s: %2$d\nEspera TCP: %3$d ms · descubrimiento: %4$d ms</string>
     <string name="scan_channel">Escaneos activos</string>
     <string name="active_scan">Escaneo en curso</string>
     <string name="notification_retry">Permiso de notificación actualizado. Pulsa Iniciar de nuevo; si lo deniegas, el servicio sigue visible en las aplicaciones activas de Android.</string>

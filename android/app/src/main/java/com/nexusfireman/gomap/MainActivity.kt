@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -133,6 +134,8 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
     var respondingOnly by remember { mutableStateOf(true) }
     var about by remember { mutableStateOf(false) }
     var portMenu by remember { mutableStateOf(false) }
+    var settingsExpanded by remember { mutableStateOf(false) }
+    var performanceMenu by remember { mutableStateOf(false) }
     val collapsedHosts = remember(state.startedAtNanos) { mutableStateMapOf<String, Boolean>() }
     var elapsedMs by remember(state.startedAtNanos) { mutableLongStateOf(0) }
     LaunchedEffect(state.startedAtNanos, state.running, lifecycleOwner) {
@@ -212,6 +215,29 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
                         Switch(checked = state.services, enabled = !state.running, onCheckedChange = scan::setServices,
                             modifier = Modifier.semantics { contentDescription = context.getString(R.string.services) })
                     }
+                    TextButton(onClick = { settingsExpanded = !settingsExpanded }, modifier = Modifier.fillMaxWidth().testTag("scan-settings")) {
+                        Text(stringResource(R.string.scan_settings), modifier = Modifier.weight(1f))
+                        Icon(if (settingsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                    }
+                    if (settingsExpanded) {
+                        ExposedDropdownMenuBox(expanded = performanceMenu && !state.running, onExpandedChange = { if (!state.running) performanceMenu = it }) {
+                            OutlinedTextField(value = stringResource(performanceLabel(state.performance)), onValueChange = {}, readOnly = true,
+                                enabled = !state.running, label = { Text(stringResource(R.string.performance_profile)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = performanceMenu) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).testTag("performance-preset"))
+                            ExposedDropdownMenu(expanded = performanceMenu && !state.running, onDismissRequest = { performanceMenu = false }) {
+                                PerformanceProfile.entries.forEach { profile ->
+                                    DropdownMenuItem(text = { Text(stringResource(performanceLabel(profile))) }, onClick = { scan.setPerformance(profile); performanceMenu = false })
+                                }
+                            }
+                        }
+                        if (!state.discoveryOnly) {
+                            Text(stringResource(R.string.connect_timeout, state.timeoutMs))
+                            Slider(value = state.timeoutMs.toFloat(), onValueChange = { scan.setTimeoutMs((it / 250).roundToInt().coerceIn(1, 20) * 250) },
+                                enabled = !state.running, valueRange = 250f..5000f, steps = 18,
+                                modifier = Modifier.fillMaxWidth().testTag("connect-timeout").semantics { contentDescription = context.getString(R.string.timeout_label) })
+                        }
+                    }
                     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("authorization").toggleable(
                         value = state.authorized, enabled = !state.running, role = Role.Checkbox, onValueChange = scan::setAuthorized,
                     ), verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +294,9 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
                         Text(stringResource(R.string.host_coverage_counts, discovery.completed, discovery.requested, discovery.responding, discovery.noResponse, discovery.unknown, discovery.unreported))
                     }
                 }
+            }
+            state.appliedSettings?.let { settings ->
+                item { Text(stringResource(R.string.applied_settings, settings.workers, settings.rate, settings.timeoutMs, settings.discoveryTimeoutMs), style = MaterialTheme.typography.bodySmall) }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,6 +384,12 @@ private fun portPresetLabel(preset: PortPreset): Int = when (preset) {
     PortPreset.CUSTOM -> R.string.ports_custom
     PortPreset.COMMON -> R.string.ports_common
     PortPreset.ALL -> R.string.ports_all
+}
+
+private fun performanceLabel(profile: PerformanceProfile): Int = when (profile) {
+    PerformanceProfile.CONSERVATIVE -> R.string.performance_conservative
+    PerformanceProfile.BALANCED -> R.string.performance_balanced
+    PerformanceProfile.FAST -> R.string.performance_fast
 }
 
 private fun phaseLabel(phase: ScanPhase): Int = when (phase) {

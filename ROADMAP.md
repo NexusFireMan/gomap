@@ -75,6 +75,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Add explicit Conservative/Balanced/Fast Android performance presets and bounded port-connection timeout control, shared pacing across phases, unchanged Balanced/CLI defaults and frozen/native-applied settings in JSON. Physical throughput, coverage, thermal and battery comparisons remain open; preset implementation is not device optimization certification.
+
 - [x] Remove activity-stop cancellation through user-started foreground-service ownership, notification controls and bounded CPU wake time, with deterministic lifecycle/resource tests. Physical screen-off/Doze/network and battery validation remains open; this is not an OS restriction bypass.
 
 - [x] Add native discovery/port phase totals, delivered-result progress and elapsed time, plus independently collapsible host result groups with observed open counts and unambiguous disclosed names. Validate phase ordering, sparse/dense totals, negative frames and grouped UI behavior with deterministic fixtures; device validation remains separate.

@@ -80,10 +80,37 @@ The app now calls `StartSurvey(target, ports, services, discoverOnly)`:
 - Silence is `no_response`, never confirmed offline. Unknown failures stay
   separate. Networks that drop the discovery probes can hide reachable hosts;
   scan an explicit IP (or /32 IPv4 / /128 IPv6 scope) to bypass pre-discovery.
-- Port scans share up to 32 workers between at most four hosts (32 for one,
+- Balanced port scans share up to 32 workers between at most four hosts (32 for one,
   16 each for two, 10 each for three, eight each for four), with a 750 ms
   connection timeout. Discovery, primary connections and additional service
   sockets share **one 100 starts/s budget**, not a separate budget per host.
+- **Scan settings** exposes Conservative/Balanced/Fast profiles and a TCP port
+  connection timeout slider (250-5000 ms, 250 ms increments). Selecting a profile
+  resets its timeout default; changes reset authorization and never start work.
+  Controls cannot modify an active run. Discovery-only mode hides the unused
+  port-connection timeout control.
+
+| Profile | Total Port Worker Budget | Shared Socket Starts/s | Port CONNECT Timeout | Discovery Timeout / Host Jobs |
+| --- | ---: | ---: | ---: | --- |
+| Conservative | 16 | 50 | 1500 ms | 800 ms / 8 |
+| Balanced (unchanged default) | 32 | 100 | 750 ms | 400 ms / 16 |
+| Fast | 64 | 200 | 750 ms | 400 ms / 16 |
+
+Fast increases concurrency/rate, not the default willingness to wait; it does not
+guarantee shorter runs, better coverage or lower battery consumption. A manually
+shortened CONNECT timeout can miss slow endpoints. The slider does not change
+discovery timeouts or the separate four-second post-CONNECT service budget.
+At most four hosts share the port worker budget; discovery, primary connections
+and extra service sockets share a single rate limiter. Scope/result limits and
+the two-hour foreground-service safety cutoff are unchanged.
+
+The legacy `StartSurvey` entry retains Balanced defaults. The APK uses
+`StartSurveyWithProfile`, validating profiles/timeouts before work. Native final
+summaries include actual applied `settings`; exports additionally freeze the
+selected `performance_profile` and `connect_timeout_ms`. Later form edits do not
+rewrite past settings. These are bounded tuning presets, not device-optimized
+budgets certified by physical thermal/battery benchmarks. CLI defaults are unchanged.
+
 - Keep undiscovered/unscanned host-port pairs **unreported**, not closed or
   timeout-filtered. Requested coverage retains the original candidate scope
   (up to 256 times 65535); delivered observations stay capped at 65535.
@@ -105,7 +132,7 @@ The app now calls `StartSurvey(target, ports, services, discoverOnly)`:
   observed open counts and a disclosed hostname only when unambiguous. Collapsing
   or filtering changes presentation only, not the scan or exported evidence.
 
-Full-range scans can take minutes at the unchanged 100-starts/s budget. An explicit
+Full-range scans can take minutes at the default Balanced 100-starts/s budget. An explicit
 Start launches a foreground service so the UI can leave the foreground or the
 screen can lock without cancelling the scan. Queue bounds, synthetic 65535-row delivery/export tests
 and count reconciliation are not physical-device memory/battery certification.

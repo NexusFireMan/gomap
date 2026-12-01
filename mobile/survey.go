@@ -74,10 +74,12 @@ type surveyPlan struct {
 	discover     bool
 	discoverOnly bool
 	services     bool
+	performance  surveyPerformance
 }
 
 func planSurvey(target, portSpec string, services, discoverOnly bool) (surveyPlan, error) {
 	plan := surveyPlan{target: target, services: services, discoverOnly: discoverOnly, discover: discoverOnly}
+	plan.performance, _ = surveyPerformanceFor("balanced", 0)
 	if len(target) > 80 || strings.TrimSpace(target) != target {
 		return plan, errors.New("enter one literal IP or a CIDR with at most 256 addresses")
 	}
@@ -157,7 +159,8 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 		defer close(s.events)
 		defer cancel()
 		started := time.Now()
-		limiter := scanner.NewAttemptLimiter(100)
+		performance := plan.performance
+		limiter := scanner.NewAttemptLimiter(performance.Rate)
 		var discovery *discoverySummary
 		var runErr error
 		active := plan.hosts
@@ -165,9 +168,9 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 			runErr = s.emit(ctx, event{SchemaVersion: surveySchema, Type: "progress", Host: plan.target, Progress: &surveyProgress{Stage: "discovery", Requested: len(plan.hosts)}})
 			outcomes := make([]hostObservation, len(plan.hosts))
 			if runErr == nil {
-				runErr = surveyHosts(ctx, plan.hosts, 16, func(ctx context.Context, index int, host string) error {
+				runErr = surveyHosts(ctx, plan.hosts, performance.DiscoveryWorkers, func(ctx context.Context, index int, host string) error {
 					observation := hostObservation{Address: host, State: "no_response", Evidence: "No TCP response on discovery ports 443,80,22,445,3389; not confirmed down"}
-					_, err := run(ctx, host, []int{443, 80, 22, 445, 3389}, scanner.ConnectOptions{Workers: 1, Timeout: 400 * time.Millisecond, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
+					_, err := run(ctx, host, []int{443, 80, 22, 445, 3389}, scanner.ConnectOptions{Workers: 1, Rate: performance.Rate, Timeout: time.Duration(performance.DiscoveryTimeoutMS) * time.Millisecond, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
 						if result.State == "open" || result.State == "closed" {
 							observation.State = "responding"
 							observation.Evidence = fmt.Sprintf("tcp/%d: %s", result.Port, result.Evidence)
@@ -219,10 +222,10 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 			var openMu sync.Mutex
 			openResults := 0
 			hostWorkers := min(4, len(active))
-			portWorkers := 32 / max(1, hostWorkers)
+			portWorkers := performance.Workers / max(1, hostWorkers)
 			summaries := make([]scanner.ConnectSummary, len(active))
 			runErr = surveyHosts(ctx, active, hostWorkers, func(ctx context.Context, index int, host string) error {
-				summary, err := run(ctx, host, plan.ports, scanner.ConnectOptions{Workers: portWorkers, DetectServices: plan.services, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
+				summary, err := run(ctx, host, plan.ports, scanner.ConnectOptions{Workers: portWorkers, Rate: performance.Rate, Timeout: time.Duration(performance.TimeoutMS) * time.Millisecond, DetectServices: plan.services, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
 					if result.IsOpen {
 						openMu.Lock()
 						if openResults == maxSurveyOpenResults {
@@ -265,7 +268,7 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 				code = "cancelled"
 			}
 		}
-		data, err := json.Marshal(event{SchemaVersion: surveySchema, Type: "summary", Host: plan.target, Summary: &coverage, Discovery: discovery, Error: code})
+		data, err := json.Marshal(event{SchemaVersion: surveySchema, Type: "summary", Host: plan.target, Summary: &coverage, Discovery: discovery, Error: code, Settings: &performance})
 		if err != nil {
 			s.summary = `{"schema_version":2,"type":"error","error":"event_encoding_failed"}`
 		} else {

@@ -8,6 +8,8 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add Android Conservative/Balanced/Fast performance presets and a bounded TCP connection-timeout slider. Preserve Balanced/CLI defaults, shared cross-phase socket pacing, service-identification budgets and scan/result limits. Freeze selected parameters and record native applied settings in JSON; add no-network profile/validation/propagation/consent/export/UI fixtures. Device performance and battery validation remains pending.
+
 - Keep Android scans running when the activity stops or the screen locks using an explicit-start, non-exported foreground service, application-scoped controller, private Stop/open notification and bounded partial CPU wake lock. Release resources on all exits, retain partial results, do not restart after process death and report the two-hour safety cutoff as incomplete. Request notification permission without automatic scans; document Doze/OEM/network limits and add fake-backend service/lifecycle/cleanup tests.
 
 - Add Android discovery/port phase progress and elapsed time, using native phase totals and delivered observations rather than inferred completion. Group visible results by host with independent expand/collapse, observed open counts and unambiguous disclosed names; preserve flat exports, full coverage, cancellation and scan budgets. Add deterministic phase-order/bounds/grouping/UI regressions.

@@ -31,6 +31,15 @@ data class HostObservation(val address: String, val state: String, val evidence:
 data class ScanProgress(val stage: String, val requested: Int)
 
 @Serializable
+data class AppliedSettings(
+    val profile: String, val workers: Int, val rate: Int,
+    @SerialName("timeout_ms") val timeoutMs: Int,
+    @SerialName("discovery_timeout_ms") val discoveryTimeoutMs: Int,
+    @SerialName("discovery_workers") val discoveryWorkers: Int,
+    @SerialName("service_budget_ms") val serviceBudgetMs: Int,
+)
+
+@Serializable
 data class DiscoverySummary(
     val requested: Int, val completed: Int, val responding: Int,
     @SerialName("no_response") val noResponse: Int,
@@ -61,7 +70,18 @@ private data class WireEvent(
     @SerialName("host_result") val hostResult: HostObservation? = null,
     val discovery: DiscoverySummary? = null,
     val progress: ScanProgress? = null,
+    val settings: AppliedSettings? = null,
 )
+
+internal fun parseSettings(text: String, profile: PerformanceProfile, timeoutMs: Int): AppliedSettings? {
+    val event = wireJson.decodeFromString<WireEvent>(text)
+    val settings = event.settings ?: return null
+    require(event.schemaVersion == 2 && event.type == "summary" && settings.profile == profile.wireName &&
+        settings.timeoutMs == timeoutMs && timeoutMs in 250..5000 && timeoutMs % 250 == 0 &&
+        settings.workers in 16..64 && settings.rate in 50..200 && settings.discoveryWorkers in 1..16 &&
+        settings.discoveryTimeoutMs in 400..800 && settings.serviceBudgetMs == 4000) { "Invalid applied scan settings" }
+    return settings
+}
 
 internal fun parseProgress(text: String): ScanProgress {
     val event = wireJson.decodeFromString<WireEvent>(text)
@@ -131,6 +151,9 @@ private data class ExportReport(
     val target: String,
     val ports: String,
     @SerialName("port_profile") val portProfile: String,
+    @SerialName("performance_profile") val performanceProfile: String,
+    @SerialName("connect_timeout_ms") val connectTimeoutMs: Int,
+    val settings: AppliedSettings?,
     val status: String,
     val error: String?,
     val results: List<Observation>,
@@ -148,6 +171,8 @@ private fun ScanState.report(): ExportReport = ExportReport(
     hosts = hosts, discovery = discovery, services = scannedServices ?: false,
     discoveryOnly = scannedDiscoveryOnly ?: false,
     portProfile = if (scannedDiscoveryOnly == true) "none" else scannedPortPreset?.name?.lowercase() ?: "custom",
+    performanceProfile = (scannedPerformance ?: PerformanceProfile.BALANCED).wireName,
+    connectTimeoutMs = scannedTimeoutMs ?: 750, settings = appliedSettings,
 )
 
 fun ScanState.reportJson(): String = wireJson.encodeToString(report())

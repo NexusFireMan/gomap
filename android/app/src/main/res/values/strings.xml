@@ -29,6 +29,14 @@
     <string name="all_results">Open + filtered</string>
     <string name="open_results">Open</string>
     <string name="results">Results</string>
+    <string name="scan_settings">Scan settings</string>
+    <string name="performance_profile">Performance profile</string>
+    <string name="performance_conservative">Conservative</string>
+    <string name="performance_balanced">Balanced</string>
+    <string name="performance_fast">Fast</string>
+    <string name="timeout_label">Connection timeout</string>
+    <string name="connect_timeout">TCP connection timeout: %1$d ms</string>
+    <string name="applied_settings">Worker budget: %1$d · starts/s: %2$d\nTCP timeout: %3$d ms · discovery: %4$d ms</string>
     <string name="scan_channel">Active scans</string>
     <string name="active_scan">Scan running</string>
     <string name="notification_retry">Notification setting updated. Press Start again; denied notifications remain available in Android active apps.</string>

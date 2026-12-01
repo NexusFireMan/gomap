@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,6 +31,20 @@ class ScanScreenTest {
     private val calls = AtomicInteger()
     private val vm = ScanViewModel(ScanBackend { _, _ -> calls.incrementAndGet(); finishedFixture() })
     @After fun cleanup() { vm.dispose() }
+
+    @Test fun performanceSettingsAreExplicitAndNeverStartScanning() {
+        compose.setContent { GoMapTheme { ScanScreen(vm) } }
+        compose.onNodeWithTag("scan-settings").performScrollTo().performClick()
+        compose.onNodeWithTag("performance-preset").performScrollTo().performClick()
+        compose.onNodeWithText("Conservative").performClick()
+        assertEquals(PerformanceProfile.CONSERVATIVE, vm.state.value.performance)
+        assertEquals(1500, vm.state.value.timeoutMs)
+        compose.onNodeWithTag("connect-timeout").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2500f) }
+        assertEquals(2500, vm.state.value.timeoutMs)
+        assertEquals(0, calls.get())
+        assertEquals(false, vm.state.value.authorized)
+        screenshot("phone-performance-settings.png")
+    }
 
     @Test fun phaseProgressAndHostGroupsCanBeCollapsedIndependently() {
         val hosts = listOf("10.0.11.1", "10.0.11.2")
@@ -72,7 +87,8 @@ class ScanScreenTest {
             compose.onNodeWithTag("authorization").performClick()
             compose.onNodeWithText("Start").performClick()
             compose.waitUntil(5000) { model.state.value.phase == ScanPhase.COMPLETED }
-            compose.onNodeWithText("Open + filtered").performScrollTo().assertIsSelected()
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasText("Open + filtered"))
+            compose.onNodeWithText("Open + filtered").assertIsSelected()
             compose.onNodeWithTag("scan-content").performScrollToNode(hasText("22223"))
             compose.onNodeWithText("22223").assertIsDisplayed()
             compose.onNodeWithText("22221").assertDoesNotExist()
@@ -93,7 +109,7 @@ class ScanScreenTest {
         compose.onNodeWithText("Start").performClick()
         compose.waitUntil(5000) { vm.state.value.phase == ScanPhase.COMPLETED }
         compose.onNodeWithText("Completed").assertIsDisplayed()
-        compose.onNodeWithText("Results").performScrollTo()
+        compose.onNodeWithTag("scan-content").performScrollToNode(hasText("Results"))
         compose.onNode(hasText("Open") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("scan-content").performScrollToNode(hasText("443"))
         compose.onNodeWithText("443").assertIsDisplayed()

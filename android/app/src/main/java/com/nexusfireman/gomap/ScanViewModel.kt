@@ -18,6 +18,11 @@ data class ScanState(
     val ports: String = "22,80,443",
     val portPreset: PortPreset = PortPreset.CUSTOM,
     val scannedPortPreset: PortPreset? = null,
+    val performance: PerformanceProfile = PerformanceProfile.BALANCED,
+    val timeoutMs: Int = 750,
+    val scannedPerformance: PerformanceProfile? = null,
+    val scannedTimeoutMs: Int? = null,
+    val appliedSettings: AppliedSettings? = null,
     val authorized: Boolean = false,
     val services: Boolean = true,
     val discoveryOnly: Boolean = false,
@@ -47,9 +52,19 @@ interface ScanSession {
 fun interface ScanBackend {
     fun start(host: String, ports: String): ScanSession
     fun survey(host: String, ports: String, services: Boolean, discoveryOnly: Boolean): ScanSession = start(host, ports)
+    fun configuredSurvey(host: String, ports: String, services: Boolean, discoveryOnly: Boolean, profile: PerformanceProfile, timeoutMs: Int): ScanSession = survey(host, ports, services, discoveryOnly)
 }
 
 class GoScanBackend(private val ready: Boolean = true) : ScanBackend {
+    override fun configuredSurvey(host: String, ports: String, services: Boolean, discoveryOnly: Boolean, profile: PerformanceProfile, timeoutMs: Int): ScanSession {
+        check(ready) { "Native library unavailable" }
+        val session = Mobile.startSurveyWithProfile(host, ports, services, discoveryOnly, profile.wireName, timeoutMs.toLong())
+        return object : ScanSession {
+            override fun nextEvent(): String = session.nextEvent()
+            override fun cancel() = session.cancel()
+            override fun awaitSummary(): String = session.awaitSummary()
+        }
+    }
     override fun start(host: String, ports: String): ScanSession {
         check(ready) { "Native library unavailable" }
         val session = Mobile.startConnect(host, ports)
@@ -101,6 +116,12 @@ class ScanViewModel(
     }
     fun setPorts(value: String) = edit { it.copy(ports = value, authorized = it.authorized && value == it.ports) }
     fun setPortPreset(value: PortPreset) = edit { it.copy(portPreset = value, authorized = it.authorized && value == it.portPreset) }
+    fun setPerformance(value: PerformanceProfile) = edit { it.copy(performance = value, timeoutMs = value.defaultTimeoutMs,
+        authorized = it.authorized && value == it.performance && it.timeoutMs == value.defaultTimeoutMs) }
+    fun setTimeoutMs(value: Int) = edit {
+        require(value in 250..5000 && value % 250 == 0) { "Invalid connection timeout" }
+        it.copy(timeoutMs = value, authorized = it.authorized && value == it.timeoutMs)
+    }
     fun setAuthorized(value: Boolean) = edit { it.copy(authorized = value) }
     fun setServices(value: Boolean) = edit { it.copy(services = value, authorized = it.authorized && value == it.services) }
     fun setDiscoveryOnly(value: Boolean) = edit { it.copy(discoveryOnly = value, authorized = it.authorized && value == it.discoveryOnly) }
@@ -108,7 +129,7 @@ class ScanViewModel(
         if (active == null && !disposed) mutableState.update(transform)
     }
 
-    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = 0) }
+    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedPerformance = null, scannedTimeoutMs = null, appliedSettings = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = 0) }
 
     fun prepareExport(): Boolean = synchronized(gate) {
         val snapshot = mutableState.value
@@ -123,8 +144,8 @@ class ScanViewModel(
         if (disposed || active != null || !input.authorized || input.host.isBlank() || (!input.discoveryOnly && input.effectivePorts.isBlank())) return@synchronized
         val run = RunControl()
         active = run
-        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = System.nanoTime())
-        try { executor.execute { execute(run, input.host.trim(), input.effectivePorts, input.services, input.discoveryOnly) } }
+        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedPerformance = input.performance, scannedTimeoutMs = input.timeoutMs, appliedSettings = null, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = System.nanoTime())
+        try { executor.execute { execute(run, input.host.trim(), input.effectivePorts, input.services, input.discoveryOnly, input.performance, input.timeoutMs) } }
         catch (_: RejectedExecutionException) {
             run.cancel()
             active = null
@@ -148,7 +169,7 @@ class ScanViewModel(
         } ?: mutableState.update { it.copy(phase = ScanPhase.FAILED, error = message) }
     }
 
-    private fun execute(run: RunControl, host: String, ports: String, services: Boolean, discoveryOnly: Boolean) {
+    private fun execute(run: RunControl, host: String, ports: String, services: Boolean, discoveryOnly: Boolean, profile: PerformanceProfile, timeoutMs: Int) {
         val rows = sortedMapOf<EndpointKey, Observation>()
         val canonicalHosts = mutableMapOf<String, String>()
         val hosts = linkedMapOf<String, HostObservation>()
@@ -158,9 +179,10 @@ class ScanViewModel(
         var lastPublish = 0L
         var pending = 0
         var progress: ScanProgress? = null
+        var settings: AppliedSettings? = null
         try {
             if (!run.cancelled.get()) {
-                val session = backend.survey(host, ports, services, discoveryOnly)
+                val session = backend.configuredSurvey(host, ports, services, discoveryOnly, profile, timeoutMs)
                 run.attach(session)
                 while (true) {
                     val text = session.nextEvent()
@@ -203,6 +225,7 @@ class ScanViewModel(
                 val text = session.awaitSummary()
                 val (nativeSummary, nativeError) = parseSummary(text, rows.values)
                 discovery = parseDiscovery(text, hosts.values)
+                settings = parseSettings(text, profile, timeoutMs)
                 summary = nativeSummary
                 if (nativeError == "cancelled") run.cancelled.set(true)
                 if (nativeError.isNotEmpty() && nativeError != "cancelled") error = when (nativeError) {
@@ -230,7 +253,7 @@ class ScanViewModel(
                         summary != null -> ScanPhase.COMPLETED
                         else -> ScanPhase.FAILED
                     }
-                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error, progress = progress) }
+                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error, progress = progress, appliedSettings = settings) }
                     active = null
                 }
             }

@@ -756,6 +756,9 @@ open counts and unambiguous disclosed names; filtering does not discard export e
 Explicit Start runs through a foreground service with Stop notification and bounded
 CPU wake time, so locking the screen no longer cancels the scan. Doze, OEM power
 restrictions and network loss remain device-validation concerns; see the Android guide.
+Scan settings add Conservative/Balanced/Fast pacing and worker budgets with an
+adjustable port CONNECT timeout. Balanced preserves existing defaults; exports
+retain the selected parameters and native applied settings for comparison.
 
 ## Responsible Use
 

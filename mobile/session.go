@@ -35,6 +35,7 @@ type event struct {
 	Error         string                  `json:"error,omitempty"`
 	Discovery     *discoverySummary       `json:"discovery,omitempty"`
 	Progress      *surveyProgress         `json:"progress,omitempty"`
+	Settings      *surveyPerformance      `json:"settings,omitempty"`
 	HostResult    *hostObservation        `json:"host_result,omitempty"`
 }
 
