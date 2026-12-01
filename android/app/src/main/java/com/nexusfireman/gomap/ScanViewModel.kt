@@ -23,6 +23,10 @@ data class ScanState(
     val scannedPerformance: PerformanceProfile? = null,
     val scannedTimeoutMs: Int? = null,
     val appliedSettings: AppliedSettings? = null,
+    val diagnosticsEnabled: Boolean = BuildConfig.DEBUG,
+    val scannedDiagnosticsEnabled: Boolean? = null,
+    val diagnostics: DiagnosticsReport? = null,
+    val diagnosticsError: String? = null,
     val authorized: Boolean = false,
     val services: Boolean = true,
     val discoveryOnly: Boolean = false,
@@ -96,6 +100,7 @@ private class RunControl {
 class ScanViewModel(
     private val backend: ScanBackend = GoScanBackend(),
     private val executor: ExecutorService = Executors.newSingleThreadExecutor(),
+    private val diagnosticsFactory: (() -> RunDiagnostics)? = null,
 ) : ViewModel() {
     private val gate = Any()
     private var active: RunControl? = null
@@ -103,7 +108,7 @@ class ScanViewModel(
     private var initialAddressHandled = false
     private var hostEdited = false
     private var pendingExport: ScanState? = null
-    private val mutableState = MutableStateFlow(ScanState())
+    private val mutableState = MutableStateFlow(ScanState(diagnosticsEnabled = BuildConfig.DEBUG && diagnosticsFactory != null))
     val state: StateFlow<ScanState> = mutableState.asStateFlow()
 
     fun setHost(value: String) = edit { hostEdited = true; it.copy(host = value, authorized = it.authorized && value == it.host) }
@@ -123,17 +128,18 @@ class ScanViewModel(
         it.copy(timeoutMs = value, authorized = it.authorized && value == it.timeoutMs)
     }
     fun setAuthorized(value: Boolean) = edit { it.copy(authorized = value) }
+    fun setDiagnosticsEnabled(value: Boolean) = edit { it.copy(diagnosticsEnabled = value, authorized = it.authorized && value == it.diagnosticsEnabled) }
     fun setServices(value: Boolean) = edit { it.copy(services = value, authorized = it.authorized && value == it.services) }
     fun setDiscoveryOnly(value: Boolean) = edit { it.copy(discoveryOnly = value, authorized = it.authorized && value == it.discoveryOnly) }
     private fun edit(transform: (ScanState) -> ScanState) = synchronized(gate) {
         if (active == null && !disposed) mutableState.update(transform)
     }
 
-    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedPerformance = null, scannedTimeoutMs = null, appliedSettings = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = 0) }
+    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedPerformance = null, scannedTimeoutMs = null, appliedSettings = null, scannedDiagnosticsEnabled = null, diagnostics = null, diagnosticsError = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = 0) }
 
     fun prepareExport(): Boolean = synchronized(gate) {
         val snapshot = mutableState.value
-        if (disposed || active != null || (snapshot.summary == null && snapshot.observations.isEmpty() && snapshot.hosts.isEmpty())) return@synchronized false
+        if (disposed || active != null || (snapshot.summary == null && snapshot.observations.isEmpty() && snapshot.hosts.isEmpty() && snapshot.diagnostics == null && snapshot.diagnosticsError == null)) return@synchronized false
         pendingExport = snapshot
         true
     }
@@ -144,8 +150,8 @@ class ScanViewModel(
         if (disposed || active != null || !input.authorized || input.host.isBlank() || (!input.discoveryOnly && input.effectivePorts.isBlank())) return@synchronized
         val run = RunControl()
         active = run
-        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedPerformance = input.performance, scannedTimeoutMs = input.timeoutMs, appliedSettings = null, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = System.nanoTime())
-        try { executor.execute { execute(run, input.host.trim(), input.effectivePorts, input.services, input.discoveryOnly, input.performance, input.timeoutMs) } }
+        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedPerformance = input.performance, scannedTimeoutMs = input.timeoutMs, appliedSettings = null, scannedDiagnosticsEnabled = input.diagnosticsEnabled, diagnostics = null, diagnosticsError = null, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = System.nanoTime())
+        try { executor.execute { execute(run, input.host.trim(), input.effectivePorts, input.services, input.discoveryOnly, input.performance, input.timeoutMs, input.diagnosticsEnabled) } }
         catch (_: RejectedExecutionException) {
             run.cancel()
             active = null
@@ -169,7 +175,7 @@ class ScanViewModel(
         } ?: mutableState.update { it.copy(phase = ScanPhase.FAILED, error = message) }
     }
 
-    private fun execute(run: RunControl, host: String, ports: String, services: Boolean, discoveryOnly: Boolean, profile: PerformanceProfile, timeoutMs: Int) {
+    private fun execute(run: RunControl, host: String, ports: String, services: Boolean, discoveryOnly: Boolean, profile: PerformanceProfile, timeoutMs: Int, diagnosticsEnabled: Boolean) {
         val rows = sortedMapOf<EndpointKey, Observation>()
         val canonicalHosts = mutableMapOf<String, String>()
         val hosts = linkedMapOf<String, HostObservation>()
@@ -180,7 +186,15 @@ class ScanViewModel(
         var pending = 0
         var progress: ScanProgress? = null
         var settings: AppliedSettings? = null
+        var collector: RunDiagnostics? = null
+        var diagnosticReport: DiagnosticsReport? = null
+        var diagnosticError: String? = null
         try {
+            if (diagnosticsEnabled) {
+                try { collector = diagnosticsFactory?.invoke(); if (collector == null) diagnosticError = "not_configured" }
+                catch (_: Exception) { diagnosticError = "collector_start_failed" }
+                catch (_: LinkageError) { diagnosticError = "collector_start_failed" }
+            }
             if (!run.cancelled.get()) {
                 val session = backend.configuredSurvey(host, ports, services, discoveryOnly, profile, timeoutMs)
                 run.attach(session)
@@ -244,6 +258,9 @@ class ScanViewModel(
                 catch (_: Exception) { if (error == null) error = "Native cleanup failed" }
                 catch (_: LinkageError) { if (error == null) error = "Native cleanup failed" }
             }
+            try { diagnosticReport = collector?.finish() }
+            catch (_: Exception) { diagnosticError = "collector_finish_failed" }
+            catch (_: LinkageError) { diagnosticError = "collector_finish_failed" }
             synchronized(gate) {
                 if (active === run) {
                     error = error ?: run.failure
@@ -253,7 +270,7 @@ class ScanViewModel(
                         summary != null -> ScanPhase.COMPLETED
                         else -> ScanPhase.FAILED
                     }
-                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error, progress = progress, appliedSettings = settings) }
+                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error, progress = progress, appliedSettings = settings, diagnostics = diagnosticReport, diagnosticsError = diagnosticError) }
                     active = null
                 }
             }

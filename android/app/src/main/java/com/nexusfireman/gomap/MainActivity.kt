@@ -7,6 +7,7 @@ import android.Manifest
 import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -58,7 +59,9 @@ import kotlin.math.roundToInt
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
 open class GoMapApplication : Application() {
-    open val scan: ScanViewModel by lazy { ScanViewModel(GoScanBackend(nativeReady)) }
+    open val scan: ScanViewModel by lazy { ScanViewModel(GoScanBackend(nativeReady), diagnosticsFactory = {
+        DiagnosticsCollector(AndroidMetricsReader(this), diagnosticDevice(), SystemClock::elapsedRealtime)
+    }) }
     var nativeReady = false
         private set
     override fun onCreate() {
@@ -173,7 +176,7 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
         topBar = {
             TopAppBar(title = { Text("GoMap") }, actions = {
                 if (state.running) ActionIcon(R.string.stop, enabled = state.phase == ScanPhase.RUNNING, icon = { Icon(Icons.Default.Close, null) }) { scan.stop() }
-                else ActionIcon(R.string.export, enabled = state.summary != null || state.observations.isNotEmpty() || state.hosts.isNotEmpty(), icon = { Icon(Icons.Default.Share, null) }) {
+                else ActionIcon(R.string.export, enabled = state.summary != null || state.observations.isNotEmpty() || state.hosts.isNotEmpty() || state.diagnostics != null || state.diagnosticsError != null, icon = { Icon(Icons.Default.Share, null) }) {
                     if (scan.prepareExport()) exportLauncher.launch("gomap-scan.json")
                 }
                 ActionIcon(R.string.clear, enabled = !state.running, icon = { Icon(Icons.Default.Delete, null) }) { scan.clear() }
@@ -237,6 +240,11 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
                                 enabled = !state.running, valueRange = 250f..5000f, steps = 18,
                                 modifier = Modifier.fillMaxWidth().testTag("connect-timeout").semantics { contentDescription = context.getString(R.string.timeout_label) })
                         }
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.dev_diagnostics), modifier = Modifier.weight(1f))
+                            Switch(checked = state.diagnosticsEnabled, onCheckedChange = scan::setDiagnosticsEnabled,
+                                enabled = !state.running, modifier = Modifier.testTag("diagnostics-toggle").semantics { contentDescription = context.getString(R.string.dev_diagnostics) })
+                        }
                     }
                     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("authorization").toggleable(
                         value = state.authorized, enabled = !state.running, role = Role.Checkbox, onValueChange = scan::setAuthorized,
@@ -298,6 +306,18 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
             state.appliedSettings?.let { settings ->
                 item { Text(stringResource(R.string.applied_settings, settings.workers, settings.rate, settings.timeoutMs, settings.discoveryTimeoutMs), style = MaterialTheme.typography.bodySmall) }
             }
+            state.diagnostics?.let { report ->
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("diagnostics-summary")) {
+                        Text(stringResource(R.string.dev_diagnostics), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.diagnostic_samples, report.samples.size, report.windowMs), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.diagnostic_cpu, report.processCpuDeltaMs?.toString() ?: stringResource(R.string.metric_unavailable)), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.diagnostic_pss, report.peakPssKiB?.toString() ?: stringResource(R.string.metric_unavailable)), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.diagnostic_battery, report.batteryChangePoints?.let { String.format(java.util.Locale.getDefault(), "%+.1f", it) } ?: stringResource(R.string.metric_unavailable)), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            state.diagnosticsError?.let { item { Text(stringResource(R.string.diagnostics_unavailable), style = MaterialTheme.typography.bodySmall) } }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HorizontalDivider()

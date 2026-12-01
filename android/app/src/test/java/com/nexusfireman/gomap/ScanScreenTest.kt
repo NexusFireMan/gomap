@@ -32,6 +32,24 @@ class ScanScreenTest {
     private val vm = ScanViewModel(ScanBackend { _, _ -> calls.incrementAndGet(); finishedFixture() })
     @After fun cleanup() { vm.dispose() }
 
+    @Test fun devDiagnosticsCanBeDisabledAndSummaryRemainsExportable() {
+        val model = ScanViewModel(ScanBackend { _, _ -> finishedFixture() }, diagnosticsFactory = { RunDiagnostics { diagnosticFixture() } })
+        try {
+            compose.setContent { GoMapTheme { ScanScreen(model) } }
+            compose.onNodeWithTag("scan-settings").performScrollTo().performClick()
+            compose.onNodeWithTag("diagnostics-toggle").performScrollTo().assertIsOn().performClick().assertIsOff()
+            compose.onNodeWithTag("diagnostics-toggle").performClick().assertIsOn()
+            compose.onNodeWithText("Target IP / CIDR").performScrollTo().performTextInput("127.0.0.1")
+            compose.onNodeWithTag("authorization").performScrollTo().performClick()
+            compose.onNodeWithText("Start").performScrollTo().performClick()
+            compose.waitUntil(5000) { model.state.value.phase == ScanPhase.COMPLETED }
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasTestTag("diagnostics-summary"))
+            compose.onNodeWithTag("diagnostics-summary").assertIsDisplayed()
+            screenshot("phone-diagnostics.png")
+            compose.onNodeWithContentDescription("Export JSON").assertIsEnabled()
+        } finally { model.dispose() }
+    }
+
     @Test fun performanceSettingsAreExplicitAndNeverStartScanning() {
         compose.setContent { GoMapTheme { ScanScreen(vm) } }
         compose.onNodeWithTag("scan-settings").performScrollTo().performClick()

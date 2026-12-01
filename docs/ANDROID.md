@@ -111,6 +111,64 @@ selected `performance_profile` and `connect_timeout_ms`. Later form edits do not
 rewrite past settings. These are bounded tuning presets, not device-optimized
 budgets certified by physical thermal/battery benchmarks. CLI defaults are unchanged.
 
+### DEV Measurements Without USB
+
+Debug APKs enable **DEV diagnostics** by default under Scan settings; release
+builds default off. The switch affects future runs and resets authorization.
+Measurements start on the scan worker before native work, finish after native
+cleanup, and remain frozen with the completed/cancelled/failed run. No extra
+permissions, external requests, background history or automatic uploads are added.
+
+One background sampler requests a reading every five seconds, plus initial/final
+readings. It retains at most 1500 samples, reserves the final slot, stops scheduling
+at the cap and marks truncation. Actual monotonic offsets and per-read wall cost
+are exported: scheduling, sleep and platform load can stretch intervals. The UI
+shows a final summary; it does not continuously copy the sample history.
+
+The existing JSON export adds `diagnostics_enabled`, `diagnostics_error` and a
+versioned `diagnostics` object with non-unique device model/manufacturer/Android
+version, raw samples and derived summaries:
+
+- Whole-process cumulative CPU milliseconds and start/end delta, including Go,
+  JVM/UI and measurement overhead; not CPU exclusive to scanning or energy usage.
+- PSS and sampled peak PSS in KiB; RSS on API 35+ when available. These cover the
+  process, not merely the JVM heap. Sampled peaks can miss short spikes.
+- Sampled open file-descriptor counts from `/proc/self/fd`, including the observer's
+  transient activity; not a count of network sockets only.
+- Device battery percentage, signed percentage-point change, optional remaining
+  charge in microampere-hours and signed change, and plugged state. These include
+  all phone activity, charging and gauge noise; they do not measure app-exclusive
+  battery drain. A one-percent change in one run is not an energy benchmark.
+- **Battery** temperature in Celsius (not CPU temperature), Android thermal-status
+  codes 0-6, screen-interactive and device-idle flags when provided.
+
+Unavailable/denied/unsupported values are `null`, never invented zeros. Collection
+status and whole-reader failure counts are independent of scan status; individual
+missing metrics remain nullable even when collection succeeds. Factory/finalization
+failures use bounded diagnostic error codes without failing scan results. Process
+death still loses the in-memory report; explicit export is required. Editing the
+toggle after a run does not erase its frozen diagnostics; Clear removes them.
+
+See Android's [process CPU counter](https://developer.android.com/reference/android/os/Process#getElapsedCpuTime()),
+[memory APIs](https://developer.android.com/reference/android/os/Debug),
+[battery properties](https://developer.android.com/reference/android/os/BatteryManager)
+and [thermal status](https://developer.android.com/reference/android/os/PowerManager#getCurrentThermalStatus()).
+
+For a reproducible Pixel comparison:
+
+1. Use the same authorized target, ports and service-detection mode, with diagnostics
+   enabled for every run. Do not mix incomplete coverage with complete runs.
+2. Keep Wi-Fi/VPN, charging state and foreground/screen-lock conditions consistent.
+   Let the device cool between runs and avoid unrelated heavy apps.
+3. Run each profile at least three times, varying the order. Include one deliberate
+   screen-lock run to inspect its outcome and sampled interactive/idle flags.
+4. Export one JSON per run with the profile/repetition in the filename. Compare
+   duration and open sets/coverage first, then CPU, sampled memory/FD peaks and
+   device battery/thermal context. Short-run battery differences remain approximate.
+
+Adding instrumentation is not completion of physical performance, thermal,
+screen-off or battery validation. Its own overhead is not subtracted automatically.
+
 - Keep undiscovered/unscanned host-port pairs **unreported**, not closed or
   timeout-filtered. Requested coverage retains the original candidate scope
   (up to 256 times 65535); delivered observations stay capped at 65535.

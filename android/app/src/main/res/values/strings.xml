@@ -30,6 +30,13 @@
     <string name="open_results">Open</string>
     <string name="results">Results</string>
     <string name="scan_settings">Scan settings</string>
+    <string name="dev_diagnostics">DEV diagnostics</string>
+    <string name="diagnostic_samples">Samples: %1$d · window: %2$d ms</string>
+    <string name="diagnostic_cpu">Process CPU delta: %1$s ms</string>
+    <string name="diagnostic_pss">Sampled peak PSS: %1$s KiB</string>
+    <string name="diagnostic_battery">Device battery change: %1$s percentage points</string>
+    <string name="metric_unavailable">N/A</string>
+    <string name="diagnostics_unavailable">Diagnostics unavailable; scan results retained.</string>
     <string name="performance_profile">Performance profile</string>
     <string name="performance_conservative">Conservative</string>
     <string name="performance_balanced">Balanced</string>

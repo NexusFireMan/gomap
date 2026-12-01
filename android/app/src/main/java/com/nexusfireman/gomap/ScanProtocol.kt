@@ -154,6 +154,9 @@ private data class ExportReport(
     @SerialName("performance_profile") val performanceProfile: String,
     @SerialName("connect_timeout_ms") val connectTimeoutMs: Int,
     val settings: AppliedSettings?,
+    @SerialName("diagnostics_enabled") val diagnosticsEnabled: Boolean,
+    val diagnostics: DiagnosticsReport?,
+    @SerialName("diagnostics_error") val diagnosticsError: String?,
     val status: String,
     val error: String?,
     val results: List<Observation>,
@@ -173,6 +176,7 @@ private fun ScanState.report(): ExportReport = ExportReport(
     portProfile = if (scannedDiscoveryOnly == true) "none" else scannedPortPreset?.name?.lowercase() ?: "custom",
     performanceProfile = (scannedPerformance ?: PerformanceProfile.BALANCED).wireName,
     connectTimeoutMs = scannedTimeoutMs ?: 750, settings = appliedSettings,
+    diagnosticsEnabled = scannedDiagnosticsEnabled ?: false, diagnostics = diagnostics, diagnosticsError = diagnosticsError,
 )
 
 fun ScanState.reportJson(): String = wireJson.encodeToString(report())

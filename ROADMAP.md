@@ -75,6 +75,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Add bounded, local in-APK DEV diagnostic sampling and frozen JSON export for process CPU/PSS, optional RSS, FD counts, device battery/temperature/thermal and screen/idle state. Cover units, missing data, cap/cleanup, disabled collection, errors and cancellation with fixtures. Actual device measurements and energy attribution remain separate open work.
+
 - [x] Add explicit Conservative/Balanced/Fast Android performance presets and bounded port-connection timeout control, shared pacing across phases, unchanged Balanced/CLI defaults and frozen/native-applied settings in JSON. Physical throughput, coverage, thermal and battery comparisons remain open; preset implementation is not device optimization certification.
 
 - [x] Remove activity-stop cancellation through user-started foreground-service ownership, notification controls and bounded CPU wake time, with deterministic lifecycle/resource tests. Physical screen-off/Doze/network and battery validation remains open; this is not an OS restriction bypass.

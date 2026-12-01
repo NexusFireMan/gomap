@@ -13,8 +13,8 @@ android {
         applicationId = "com.nexusfireman.gomap.dev"
         minSdk = 31
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.6.0-dev"
+        versionCode = 9
+        versionName = "0.7.0-dev"
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

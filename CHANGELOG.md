@@ -8,6 +8,8 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add local in-APK DEV diagnostics (debug default on, configurable): bounded five-second process CPU/memory/FD and device battery/thermal/screen-state sampling, frozen summaries and raw samples in explicit JSON export. Preserve nulls for unavailable metrics, separate collector failures from scan failures and finalize after cancellation/cleanup. Add deterministic sampling/unit/lifecycle/export/UI tests and a reproducible phone comparison guide; no extra permissions, telemetry uploads or app-exclusive energy claims.
+
 - Add Android Conservative/Balanced/Fast performance presets and a bounded TCP connection-timeout slider. Preserve Balanced/CLI defaults, shared cross-phase socket pacing, service-identification budgets and scan/result limits. Freeze selected parameters and record native applied settings in JSON; add no-network profile/validation/propagation/consent/export/UI fixtures. Device performance and battery validation remains pending.
 
 - Keep Android scans running when the activity stops or the screen locks using an explicit-start, non-exported foreground service, application-scoped controller, private Stop/open notification and bounded partial CPU wake lock. Release resources on all exits, retain partial results, do not restart after process death and report the two-hour safety cutoff as incomplete. Request notification permission without automatic scans; document Doze/OEM/network limits and add fake-backend service/lifecycle/cleanup tests.

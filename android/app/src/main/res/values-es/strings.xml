@@ -30,6 +30,13 @@
     <string name="open_results">Abiertos</string>
     <string name="results">Resultados</string>
     <string name="scan_settings">Ajustes de escaneo</string>
+    <string name="dev_diagnostics">Diagnóstico DEV</string>
+    <string name="diagnostic_samples">Muestras: %1$d · intervalo medido: %2$d ms</string>
+    <string name="diagnostic_cpu">CPU del proceso, incremento: %1$s ms</string>
+    <string name="diagnostic_pss">Pico PSS muestreado: %1$s KiB</string>
+    <string name="diagnostic_battery">Cambio de batería del dispositivo: %1$s puntos porcentuales</string>
+    <string name="metric_unavailable">N/D</string>
+    <string name="diagnostics_unavailable">Diagnóstico no disponible; resultados conservados.</string>
     <string name="performance_profile">Perfil de rendimiento</string>
     <string name="performance_conservative">Conservador</string>
     <string name="performance_balanced">Equilibrado</string>

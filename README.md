@@ -759,6 +759,10 @@ restrictions and network loss remain device-validation concerns; see the Android
 Scan settings add Conservative/Balanced/Fast pacing and worker budgets with an
 adjustable port CONNECT timeout. Balanced preserves existing defaults; exports
 retain the selected parameters and native applied settings for comparison.
+Debug APKs also enable optional local DEV diagnostics: bounded process CPU/memory,
+battery/thermal and screen-state samples included in explicit JSON exports. These
+are observational metrics, not app-exclusive energy measurements; see the
+[phone measurement procedure](docs/ANDROID.md#dev-measurements-without-usb).
 
 ## Responsible Use
 
