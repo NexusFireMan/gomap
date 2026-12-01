@@ -31,6 +31,35 @@ class ScanScreenTest {
     private val vm = ScanViewModel(ScanBackend { _, _ -> calls.incrementAndGet(); finishedFixture() })
     @After fun cleanup() { vm.dispose() }
 
+    @Test fun phaseProgressAndHostGroupsCanBeCollapsedIndependently() {
+        val hosts = listOf("10.0.11.1", "10.0.11.2")
+        val session = FixtureSession(listOf(progressEvent("discovery", 2)) + hosts.map {
+            hostEvent(HostObservation(it, "responding", "TCP response"))
+        } + listOf(progressEvent("ports", 2),
+            surveyResult(hosts[0], Observation(22222, "open", true, hostname = "LAB-WINDOWS")),
+            surveyResult(hosts[1], Observation(33333, "open", true))),
+            surveySummary(CoverageSummary(2, 2, 2, 0, 0, 0, 0, false, 1), DiscoverySummary(2, 2, 2, 0, 0, 0)))
+        val model = ScanViewModel(ScanBackend { _, _ -> session })
+        try {
+            compose.setContent { GoMapTheme { ScanScreen(model) } }
+            compose.onNodeWithText("Target IP / CIDR").performTextInput("10.0.11.0/30")
+            compose.onNodeWithTag("authorization").performClick()
+            compose.onNodeWithText("Start").performClick()
+            compose.waitUntil(5000) { model.state.value.phase == ScanPhase.COMPLETED }
+            compose.onNodeWithTag("phase-progress").performScrollTo().assertTextEquals("Scanning host-ports: 2/2")
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasTestTag("host-toggle/${hosts[0]}"))
+            compose.onNodeWithTag("host-toggle/${hosts[0]}").performClick()
+            compose.onNodeWithText("22222").assertDoesNotExist()
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasText("33333"))
+            compose.onNodeWithText("33333").assertIsDisplayed()
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasTestTag("host-toggle/${hosts[0]}"))
+            compose.onNodeWithTag("host-toggle/${hosts[0]}").performClick()
+            compose.onNodeWithTag("scan-content").performScrollToNode(hasText("22222"))
+            compose.onNodeWithText("22222").assertIsDisplayed()
+            screenshot("phone-grouped-hosts.png")
+        } finally { model.dispose() }
+    }
+
     @Test fun defaultPortViewIncludesFilteredAndExcludesClosedRows() {
         val rows = listOf(Observation(22221, "closed", false), Observation(22222, "open", true), Observation(22223, "filtered", false))
         val model = ScanViewModel(ScanBackend { _, _ -> FixtureSession(

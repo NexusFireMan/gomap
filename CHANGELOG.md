@@ -8,6 +8,8 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add Android discovery/port phase progress and elapsed time, using native phase totals and delivered observations rather than inferred completion. Group visible results by host with independent expand/collapse, observed open counts and unambiguous disclosed names; preserve flat exports, full coverage, cancellation and scan budgets. Add deterministic phase-order/bounds/grouping/UI regressions.
+
 - Add Android Custom/Common (1000)/All (65535) port profiles and best-effort initial local-IP autofill without external IP queries, automatic scans or overwriting edits. Preserve manual input/consent and frozen profile metadata. Raise survey scope to 65535 host-port pairs with explicit open-result safety failure, adaptive worker sharing, indexed/coalesced large lists and streaming JSON export; retain legacy bridge and CLI defaults. Add deterministic full-range/profile/address/export/UI regressions.
 
 - Extend the development Android APK with bounded IP/CIDR TCP host discovery, responding/no-response/unknown host evidence, separate discovery coverage, host/port views and optional Go-native services/banners with per-port budgets. Share pacing across hosts/phases, preserve host identity in rows/exports and leave skipped host-port pairs unreported. Retain the original connection-only bridge contract and CLI defaults; add deterministic discovery/parser/lifecycle/UI regressions. Record user-reported initial Pixel 8 Pro/GrapheneOS/Android 17 validation separately from the new features.

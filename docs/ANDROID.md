@@ -96,6 +96,14 @@ The app now calls `StartSurvey(target, ports, services, discoverOnly)`:
 - The port list defaults to open plus filtered, with an open-only filter; closed
   and unknown rows are hidden from this list but retained in coverage and JSON
   export. Host-discovery filters remain independent.
+- Native phase-start events supply discovery candidate and post-discovery port
+  totals. Progress counts delivered host/port observations, not packets; service
+  identification is included before a port observation is delivered. Show elapsed
+  monotonic time, not an estimated finish time. Cancellation/failure never implies
+  100% completion. Original scope coverage remains distinct from the active phase.
+- Group visible port results by host in independently collapsible sections, with
+  observed open counts and a disclosed hostname only when unambiguous. Collapsing
+  or filtering changes presentation only, not the scan or exported evidence.
 
 Full-range scans can take minutes at the unchanged 100-starts/s budget and must
 remain in the foreground. Queue bounds, synthetic 65535-row delivery/export tests

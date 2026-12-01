@@ -28,6 +28,9 @@ data class Observation(
 data class HostObservation(val address: String, val state: String, val evidence: String)
 
 @Serializable
+data class ScanProgress(val stage: String, val requested: Int)
+
+@Serializable
 data class DiscoverySummary(
     val requested: Int, val completed: Int, val responding: Int,
     @SerialName("no_response") val noResponse: Int,
@@ -57,7 +60,20 @@ private data class WireEvent(
     val error: String = "",
     @SerialName("host_result") val hostResult: HostObservation? = null,
     val discovery: DiscoverySummary? = null,
+    val progress: ScanProgress? = null,
 )
+
+internal fun parseProgress(text: String): ScanProgress {
+    val event = wireJson.decodeFromString<WireEvent>(text)
+    val progress = requireNotNull(event.progress)
+    require(event.schemaVersion == 2 && event.type == "progress" && event.host.isNotBlank() &&
+        when (progress.stage) {
+            "discovery" -> progress.requested in 1..256
+            "ports" -> progress.requested in 0..65535
+            else -> false
+        }) { "Invalid native progress" }
+    return progress
+}
 
 internal fun nativeEventType(text: String): String {
     val event = wireJson.decodeFromString<WireEvent>(text)

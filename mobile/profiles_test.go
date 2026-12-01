@@ -22,7 +22,7 @@ func TestSurveyBudgetAfterDiscovery(t *testing.T) {
 				active[host] = true
 			}
 			var discoveries, scans atomic.Int32
-			_, final := readSurvey(t, startSurvey(plan, func(_ context.Context, host string, ports []int, opts scanner.ConnectOptions, emit func(scanner.ScanResult) error) (scanner.ConnectSummary, error) {
+			events, final := readSurvey(t, startSurvey(plan, func(_ context.Context, host string, ports []int, opts scanner.ConnectOptions, emit func(scanner.ScanResult) error) (scanner.ConnectSummary, error) {
 				if opts.Timeout != 0 {
 					discoveries.Add(1)
 					if active[host] {
@@ -50,6 +50,27 @@ func TestSurveyBudgetAfterDiscovery(t *testing.T) {
 			}
 			if int(scans.Load()) != wantScans || final.Error != wantError || final.Discovery.Responding != responding || final.Summary.Requested != 254000 || final.Summary.Completed != wantScans*1000 || final.Summary.Unreported != 254000-wantScans*1000 {
 				t.Fatalf("scans=%d summary=%+v discovery=%+v error=%s", scans.Load(), final.Summary, final.Discovery, final.Error)
+			}
+			if len(events) == 0 || events[0].Progress == nil || events[0].Progress.Stage != "discovery" || events[0].Progress.Requested != 254 {
+				t.Fatal("missing discovery total")
+			}
+			hostsSeen, portPhases := 0, 0
+			for _, e := range events {
+				if e.HostResult != nil {
+					hostsSeen++
+				}
+				if e.Progress != nil && e.Progress.Stage == "ports" {
+					portPhases++
+					if hostsSeen != 254 || e.Progress.Requested != responding*1000 {
+						t.Fatal("incorrect post-discovery port total", e.Progress)
+					}
+				}
+				if e.Result != nil && portPhases != 1 {
+					t.Fatal("result before port phase")
+				}
+			}
+			if (responding > 65 && portPhases != 0) || (responding <= 65 && portPhases != 1) {
+				t.Fatal("incorrect number of port phases", portPhases)
 			}
 		})
 	}
@@ -110,8 +131,17 @@ func TestSurveyFullRangeWithoutNetworkOrDroppedRows(t *testing.T) {
 	count := 0
 	for text := s.NextEvent(); text != ""; text = s.NextEvent() {
 		var e event
-		if err := json.Unmarshal([]byte(text), &e); err != nil || e.Result == nil || e.Result.Port < 1 || e.Result.Port > 65535 {
+		if err := json.Unmarshal([]byte(text), &e); err != nil {
 			t.Fatal(text, err)
+		}
+		if e.Type == "progress" {
+			if e.Progress == nil || e.Progress.Stage != "ports" || e.Progress.Requested != 65535 || count != 0 {
+				t.Fatal("incorrect full-range progress", e)
+			}
+			continue
+		}
+		if e.Result == nil || e.Result.Port < 1 || e.Result.Port > 65535 {
+			t.Fatal(text)
 		}
 		if seen[e.Result.Port] {
 			t.Fatal("duplicate port", e.Result.Port)

@@ -18,6 +18,11 @@ const surveySchema = 2
 const maxSurveyPairs = 65535
 const maxSurveyOpenResults = 10000
 
+type surveyProgress struct {
+	Stage     string `json:"stage"`
+	Requested int    `json:"requested"`
+}
+
 var errSurveyResultLimit = errors.New("mobile open-result limit reached")
 var errSurveyScopeLimit = errors.New("responding hosts exceed the mobile host-port limit")
 
@@ -157,30 +162,33 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 		var runErr error
 		active := plan.hosts
 		if plan.discover {
+			runErr = s.emit(ctx, event{SchemaVersion: surveySchema, Type: "progress", Host: plan.target, Progress: &surveyProgress{Stage: "discovery", Requested: len(plan.hosts)}})
 			outcomes := make([]hostObservation, len(plan.hosts))
-			runErr = surveyHosts(ctx, plan.hosts, 16, func(ctx context.Context, index int, host string) error {
-				observation := hostObservation{Address: host, State: "no_response", Evidence: "No TCP response on discovery ports 443,80,22,445,3389; not confirmed down"}
-				_, err := run(ctx, host, []int{443, 80, 22, 445, 3389}, scanner.ConnectOptions{Workers: 1, Timeout: 400 * time.Millisecond, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
-					if result.State == "open" || result.State == "closed" {
-						observation.State = "responding"
-						observation.Evidence = fmt.Sprintf("tcp/%d: %s", result.Port, result.Evidence)
-						return errHostResponded
+			if runErr == nil {
+				runErr = surveyHosts(ctx, plan.hosts, 16, func(ctx context.Context, index int, host string) error {
+					observation := hostObservation{Address: host, State: "no_response", Evidence: "No TCP response on discovery ports 443,80,22,445,3389; not confirmed down"}
+					_, err := run(ctx, host, []int{443, 80, 22, 445, 3389}, scanner.ConnectOptions{Workers: 1, Timeout: 400 * time.Millisecond, AttemptLimiter: limiter}, func(result scanner.ScanResult) error {
+						if result.State == "open" || result.State == "closed" {
+							observation.State = "responding"
+							observation.Evidence = fmt.Sprintf("tcp/%d: %s", result.Port, result.Evidence)
+							return errHostResponded
+						}
+						if result.State == "unknown" {
+							observation.State = "unknown"
+							observation.Evidence = "TCP discovery failed; reachability unknown"
+						}
+						return nil
+					})
+					if err != nil && !errors.Is(err, errHostResponded) {
+						return err
 					}
-					if result.State == "unknown" {
-						observation.State = "unknown"
-						observation.Evidence = "TCP discovery failed; reachability unknown"
+					if err := s.emit(ctx, event{SchemaVersion: surveySchema, Type: "host", Host: host, HostResult: &observation}); err != nil {
+						return err
 					}
+					outcomes[index] = observation
 					return nil
 				})
-				if err != nil && !errors.Is(err, errHostResponded) {
-					return err
-				}
-				if err := s.emit(ctx, event{SchemaVersion: surveySchema, Type: "host", Host: host, HostResult: &observation}); err != nil {
-					return err
-				}
-				outcomes[index] = observation
-				return nil
-			})
+			}
 			discovery = &discoverySummary{Requested: len(plan.hosts)}
 			active = nil
 			for _, observation := range outcomes {
@@ -203,6 +211,9 @@ func startSurvey(plan surveyPlan, run connectRunner) *Session {
 		coverage := scanner.ConnectSummary{Requested: len(plan.hosts) * len(plan.ports)}
 		if runErr == nil && !plan.discoverOnly && len(active)*len(plan.ports) > maxSurveyPairs {
 			runErr = errSurveyScopeLimit
+		}
+		if runErr == nil && !plan.discoverOnly {
+			runErr = s.emit(ctx, event{SchemaVersion: surveySchema, Type: "progress", Host: plan.target, Progress: &surveyProgress{Stage: "ports", Requested: len(active) * len(plan.ports)}})
 		}
 		if runErr == nil && !plan.discoverOnly {
 			var openMu sync.Mutex

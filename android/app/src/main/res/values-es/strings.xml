@@ -29,6 +29,12 @@
     <string name="all_results">Abiertos + filtrados</string>
     <string name="open_results">Abiertos</string>
     <string name="results">Resultados</string>
+    <string name="discovery_progress">Descubriendo hosts: %1$d/%2$d</string>
+    <string name="port_progress">Escaneando host-puertos: %1$d/%2$d</string>
+    <string name="elapsed_time">Transcurrido: %1$d s</string>
+    <string name="host_open_count">Puertos abiertos: %1$d</string>
+    <string name="expand_host">Expandir %1$s</string>
+    <string name="collapse_host">Contraer %1$s</string>
     <plurals name="observed">
         <item quantity="one">%1$d puerto observado</item>
         <item quantity="many">%1$d puertos observados</item>

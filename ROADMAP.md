@@ -75,6 +75,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Add native discovery/port phase totals, delivered-result progress and elapsed time, plus independently collapsible host result groups with observed open counts and unambiguous disclosed names. Validate phase ordering, sparse/dense totals, negative frames and grouped UI behavior with deterministic fixtures; device validation remains separate.
+
 - [x] Add opt-in `--mobile` scan defaults and compact evidence-preserving text without changing desktop defaults; retain explicit performance overrides and structured row schemas.
 - [x] Bound the UDP result queue by worker count and cover full-range/deduplication/state/concurrency behavior with deterministic fake probes.
 - [ ] Validate the development profile on physical Termux devices without root: DNS, Wi-Fi/VPN, TCP/UDP states, narrow text, interruption, background/power behavior and private output paths.

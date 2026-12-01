@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -46,6 +49,7 @@ import go.Seq
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -115,6 +119,16 @@ fun ScanScreen(scan: ScanViewModel) {
     var respondingOnly by remember { mutableStateOf(true) }
     var about by remember { mutableStateOf(false) }
     var portMenu by remember { mutableStateOf(false) }
+    val collapsedHosts = remember(state.startedAtNanos) { mutableStateMapOf<String, Boolean>() }
+    var elapsedMs by remember(state.startedAtNanos) { mutableLongStateOf(0) }
+    LaunchedEffect(state.startedAtNanos, state.running) {
+        if (state.startedAtNanos != 0L) {
+            do {
+                elapsedMs = ((System.nanoTime() - state.startedAtNanos) / 1_000_000).coerceAtLeast(0)
+                if (state.running) delay(1000)
+            } while (state.running)
+        }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val snapshot = scan.takeExport()
         if (uri != null) scope.launch {
@@ -132,7 +146,7 @@ fun ScanScreen(scan: ScanViewModel) {
         // Permission grants never start scans; a new explicit Start action is required.
         scope.launch { snackbar.showSnackbar(context.getString(if (granted) R.string.permission_granted else R.string.permission_denied)) }
     }
-    val shown = remember(state.observations, onlyOpen) { visiblePortResults(state.observations, onlyOpen) }
+    val groups = remember(state.observations, onlyOpen, state.scannedHost) { groupedPortResults(state.observations, onlyOpen, state.scannedHost.orEmpty()) }
     val showHosts = state.scannedDiscoveryOnly == true || hostView
     val shownHosts = remember(state.hosts, respondingOnly) { if (respondingOnly) state.hosts.filter { it.state == "responding" } else state.hosts }
     Scaffold(
@@ -205,7 +219,14 @@ fun ScanScreen(scan: ScanViewModel) {
                     state.scannedHost?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     if (!(state.scannedDiscoveryOnly ?: state.discoveryOnly)) Text(pluralStringResource(R.plurals.observed, state.observations.size, state.observations.size), style = MaterialTheme.typography.bodySmall)
                     if (state.hosts.isNotEmpty()) Text(stringResource(R.string.hosts_observed, state.hosts.count { it.state == "responding" }, state.hosts.size), style = MaterialTheme.typography.bodySmall)
-                    if (state.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    state.progress?.let { progress ->
+                        val completed = if (progress.stage == "discovery") state.hosts.size else state.observations.size
+                        Text(stringResource(if (progress.stage == "discovery") R.string.discovery_progress else R.string.port_progress, completed, progress.requested), modifier = Modifier.testTag("phase-progress"))
+                        if (state.running && progress.requested > 0) LinearProgressIndicator(
+                            progress = { (completed.toFloat() / progress.requested).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    }
+                    if (state.running && state.progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (state.startedAtNanos != 0L) Text(stringResource(R.string.elapsed_time, (state.summary?.durationMs ?: elapsedMs) / 1000), style = MaterialTheme.typography.bodySmall)
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
@@ -261,20 +282,36 @@ fun ScanScreen(scan: ScanViewModel) {
                     }
                 }
             } else {
-                if (shown.isEmpty()) item { Text(stringResource(R.string.empty_results), style = MaterialTheme.typography.bodyMedium) }
-                items(shown, key = { "${it.host}/${it.port}" }) { row ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (row.host.isNotEmpty()) Text(row.host, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(row.port.toString(), fontFamily = FontFamily.Monospace, modifier = Modifier.widthIn(min = 64.dp))
-                            Text(stringResource(when (row.state) { "open" -> R.string.state_open; "closed" -> R.string.state_closed; "filtered" -> R.string.state_filtered; else -> R.string.state_unknown }),
-                                modifier = Modifier.weight(1f), color = if (row.state == "open") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                if (groups.isEmpty()) item { Text(stringResource(R.string.empty_results), style = MaterialTheme.typography.bodyMedium) }
+                groups.forEach { group ->
+                    val collapsed = collapsedHosts[group.host] == true
+                    item(key = "group/${group.host}") {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+                            .testTag("host-toggle/${group.host}")
+                            .clickable(role = Role.Button) { collapsedHosts[group.host] = !collapsed }
+                            .padding(vertical = 12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(group.host, fontFamily = FontFamily.Monospace)
+                                group.hostname?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                Text(stringResource(R.string.host_open_count, group.openCount), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(if (collapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                                contentDescription = stringResource(if (collapsed) R.string.expand_host else R.string.collapse_host, group.host))
                         }
-                        if (row.service.isNotEmpty()) Text(if (row.confidence == "low" && row.evidence.startsWith("port map")) stringResource(R.string.probable_service, row.service) else row.service, style = MaterialTheme.typography.bodySmall)
-                        if (row.version.isNotEmpty()) Text(row.version, style = MaterialTheme.typography.bodyMedium)
-                        if (row.confidence.isNotEmpty()) Text(stringResource(R.string.confidence, row.confidence), style = MaterialTheme.typography.bodySmall)
-                        if (row.evidence.isNotEmpty()) Text(row.evidence, style = MaterialTheme.typography.bodySmall)
-                        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+                    }
+                    if (!collapsed) items(group.rows, key = { "${group.host}/${it.port}" }) { row ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text(row.port.toString(), fontFamily = FontFamily.Monospace, modifier = Modifier.widthIn(min = 64.dp))
+                                Text(stringResource(when (row.state) { "open" -> R.string.state_open; "closed" -> R.string.state_closed; "filtered" -> R.string.state_filtered; else -> R.string.state_unknown }),
+                                    modifier = Modifier.weight(1f), color = if (row.state == "open") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            }
+                            if (row.service.isNotEmpty()) Text(if (row.confidence == "low" && row.evidence.startsWith("port map")) stringResource(R.string.probable_service, row.service) else row.service, style = MaterialTheme.typography.bodySmall)
+                            if (row.version.isNotEmpty()) Text(row.version, style = MaterialTheme.typography.bodyMedium)
+                            if (row.confidence.isNotEmpty()) Text(stringResource(R.string.confidence, row.confidence), style = MaterialTheme.typography.bodySmall)
+                            if (row.evidence.isNotEmpty()) Text(row.evidence, style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+                        }
                     }
                 }
             }

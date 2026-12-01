@@ -6,6 +6,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 internal fun surveyResult(host: String, row: Observation): String = buildJsonObject {
     put("schema_version", 2); put("type", "result"); put("host", host)
@@ -23,6 +25,11 @@ internal fun surveySummary(summary: CoverageSummary, discovery: DiscoverySummary
     discovery?.let { put("discovery", wireJson.encodeToJsonElement(DiscoverySummary.serializer(), it)) }
 }.toString()
 
+internal fun progressEvent(stage: String, requested: Int): String = buildJsonObject {
+    put("schema_version", 2); put("type", "progress"); put("host", "10.0.11.0/30")
+    put("progress", buildJsonObject { put("stage", stage); put("requested", requested) })
+}.toString()
+
 internal fun hostFixture(): FixtureSession = FixtureSession(
     listOf(hostEvent(HostObservation("10.0.11.1", "responding", "tcp/443: TCP connection refused")),
         hostEvent(HostObservation("10.0.11.2", "no_response", "No TCP response; not confirmed down"))),
@@ -30,6 +37,80 @@ internal fun hostFixture(): FixtureSession = FixtureSession(
 )
 
 class SurveyTest {
+    @Test fun livePhaseTotalsChangeOnlyAfterDiscoveryAndKeepRealCounts() {
+        val discoveryGate = CountDownLatch(1)
+        val portsGate = CountDownLatch(1)
+        val events = listOf(progressEvent("discovery", 2),
+            hostEvent(HostObservation("10.0.11.1", "responding", "TCP response")),
+            hostEvent(HostObservation("10.0.11.2", "no_response", "silence")),
+            progressEvent("ports", 1), surveyResult("10.0.11.1", Observation(22, "open", true)))
+        val model = ScanViewModel(ScanBackend { _, _ -> object : ScanSession {
+            var index = 0
+            override fun nextEvent(): String {
+                if (index == 1) check(discoveryGate.await(15, TimeUnit.SECONDS))
+                if (index == 4) check(portsGate.await(15, TimeUnit.SECONDS))
+                return if (index < events.size) events[index++] else ""
+            }
+            override fun cancel() { discoveryGate.countDown(); portsGate.countDown() }
+            override fun awaitSummary() = surveySummary(CoverageSummary(2, 1, 1, 0, 0, 0, 1, false, 1), DiscoverySummary(2, 2, 1, 1, 0, 0))
+        } })
+        try {
+            model.setHost("10.0.11.0/30"); model.setAuthorized(true); model.start()
+            val discovering = runBlocking { withTimeout(5000) { model.state.first { it.progress?.stage == "discovery" } } }
+            assertEquals(2, discovering.progress?.requested)
+            assertTrue(discovering.hosts.isEmpty())
+            discoveryGate.countDown()
+            val scanning = runBlocking { withTimeout(5000) { model.state.first { it.progress?.stage == "ports" } } }
+            assertEquals(1, scanning.progress?.requested)
+            assertEquals(2, scanning.hosts.size)
+            assertTrue(scanning.observations.isEmpty())
+            portsGate.countDown()
+            val done = finished(model)
+            assertEquals(ScanPhase.COMPLETED, done.phase)
+            assertEquals(1, done.summary?.unreported)
+            assertEquals(1, done.observations.size)
+        } finally { discoveryGate.countDown(); portsGate.countDown(); model.dispose() }
+    }
+
+    @Test fun repeatedOrLatePhasesFailAndJoinWithoutLosingDeliveredRows() {
+        val cases = listOf(
+            listOf(progressEvent("discovery", 2), progressEvent("discovery", 2)),
+            listOf(progressEvent("ports", 1), surveyResult("10.0.11.1", Observation(22, "open", true)), progressEvent("ports", 1)),
+            listOf(progressEvent("ports", 0), surveyResult("10.0.11.1", Observation(22, "open", true))),
+        )
+        for (events in cases) {
+            val session = FixtureSession(events, "unused")
+            val model = ScanViewModel(ScanBackend { _, _ -> session })
+            try {
+                model.setHost("10.0.11.1"); model.setAuthorized(true); model.start()
+                assertEquals(ScanPhase.FAILED, finished(model).phase)
+                assertTrue(session.cancels.get() > 0 && session.joins.get() > 0)
+            } finally { model.dispose() }
+        }
+    }
+
+    @Test fun progressBoundsAndGroupedHostIdentityRemainConservative() {
+        assertEquals(ScanProgress("ports", 5000), parseProgress(progressEvent("ports", 5000)))
+        for ((stage, total) in listOf("other" to 1, "discovery" to 0, "discovery" to 257, "ports" to -1, "ports" to 65536)) {
+            assertThrows(Exception::class.java) { parseProgress(progressEvent(stage, total)) }
+        }
+        val rows = listOf(
+            Observation(22, "open", true, host = "10.0.11.1", hostname = "LAB"),
+            Observation(23, "closed", false, host = "10.0.11.1"),
+            Observation(22, "filtered", false, host = "10.0.11.2"),
+            Observation(80, "open", true, host = "10.0.11.2", hostname = "A"),
+            Observation(443, "open", true, host = "10.0.11.2", hostname = "B"),
+        )
+        val groups = groupedPortResults(rows, false, "")
+        assertEquals(listOf("10.0.11.1", "10.0.11.2"), groups.map { it.host })
+        assertEquals(listOf(1, 2), groups.map { it.openCount })
+        assertEquals("LAB", groups.first().hostname)
+        assertNull(groups.last().hostname)
+        assertEquals(listOf(22), groups.first().rows.map { it.port })
+        assertEquals(2, groupedPortResults(rows, true, "").last().rows.size)
+        assertEquals("127.0.0.1", groupedPortResults(listOf(Observation(22, "open", true)), false, "127.0.0.1").single().host)
+    }
+
     @Test fun portListHidesClosedWithoutDroppingCoverageOrExportEvidence() {
         val rows = listOf(
             Observation(21, "closed", false),

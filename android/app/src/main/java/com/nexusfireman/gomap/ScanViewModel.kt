@@ -31,6 +31,8 @@ data class ScanState(
     val discovery: DiscoverySummary? = null,
     val summary: CoverageSummary? = null,
     val error: String? = null,
+    val progress: ScanProgress? = null,
+    val startedAtNanos: Long = 0,
 ) {
     val running: Boolean get() = phase == ScanPhase.RUNNING || phase == ScanPhase.STOPPING
     val effectivePorts: String get() = portPreset.specification(ports)
@@ -105,7 +107,7 @@ class ScanViewModel(
         if (active == null && !disposed) mutableState.update(transform)
     }
 
-    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null) }
+    fun clear() = edit { pendingExport = null; it.copy(phase = ScanPhase.IDLE, scannedHost = null, scannedPorts = null, scannedPortPreset = null, scannedServices = null, scannedDiscoveryOnly = null, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = 0) }
 
     fun prepareExport(): Boolean = synchronized(gate) {
         val snapshot = mutableState.value
@@ -120,7 +122,7 @@ class ScanViewModel(
         if (disposed || active != null || !input.authorized || input.host.isBlank() || (!input.discoveryOnly && input.effectivePorts.isBlank())) return@synchronized
         val run = RunControl()
         active = run
-        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null)
+        mutableState.value = input.copy(phase = ScanPhase.RUNNING, scannedHost = input.host.trim(), scannedPorts = if (input.discoveryOnly) "" else input.effectivePorts, scannedPortPreset = input.portPreset, scannedServices = input.services && !input.discoveryOnly, scannedDiscoveryOnly = input.discoveryOnly, observations = emptyList(), hosts = emptyList(), discovery = null, summary = null, error = null, progress = null, startedAtNanos = System.nanoTime())
         try { executor.execute { execute(run, input.host.trim(), input.effectivePorts, input.services, input.discoveryOnly) } }
         catch (_: RejectedExecutionException) {
             run.cancel()
@@ -145,6 +147,7 @@ class ScanViewModel(
         var error: String? = null
         var lastPublish = 0L
         var pending = 0
+        var progress: ScanProgress? = null
         try {
             if (!run.cancelled.get()) {
                 val session = backend.survey(host, ports, services, discoveryOnly)
@@ -153,7 +156,16 @@ class ScanViewModel(
                     val text = session.nextEvent()
                     if (text.isEmpty()) break
                     when (nativeEventType(text)) {
+                        "progress" -> {
+                            val next = parseProgress(text)
+                            val previous = progress
+                            require(rows.isEmpty() && (previous == null || previous.stage == "discovery" && next.stage == "ports")) { "Invalid native phase order" }
+                            require(next.stage != "discovery" || hosts.isEmpty()) { "Late discovery phase" }
+                            progress = next
+                            lastPublish = 0L
+                        }
                         "result" -> {
+                            progress?.let { require(it.stage == "ports" && rows.size < it.requested) { "Result exceeds native port phase" } }
                             val row = parseObservation(text)
                             val hostIdentity = canonicalHosts.getOrPut(row.host) { row.host }
                             val key = EndpointKey(hostIdentity, row.port)
@@ -161,6 +173,7 @@ class ScanViewModel(
                             rows[key] = row.copy(host = hostIdentity)
                         }
                         "host" -> {
+                            progress?.let { require(it.stage == "discovery" && hosts.size < it.requested) { "Host exceeds native discovery phase" } }
                             val observed = parseHost(text)
                             require(hosts.size < 256 && !hosts.containsKey(observed.address)) { "Duplicate or oversized host set" }
                             hosts[observed.address] = observed
@@ -172,7 +185,7 @@ class ScanViewModel(
                     if (pending >= maxOf(32, rows.size / 20) || now - lastPublish >= 250_000_000L) {
                         val snapshot = rows.values.toList()
                         val hostSnapshot = hosts.values.sortedBy { it.address }
-                        mutableState.update { it.copy(observations = snapshot, hosts = hostSnapshot) }
+                        mutableState.update { it.copy(observations = snapshot, hosts = hostSnapshot, progress = progress) }
                         pending = 0
                         lastPublish = now
                     }
@@ -206,7 +219,7 @@ class ScanViewModel(
                         summary != null -> ScanPhase.COMPLETED
                         else -> ScanPhase.FAILED
                     }
-                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error) }
+                    mutableState.update { it.copy(phase = phase, observations = rows.values.toList(), hosts = hosts.values.sortedBy { it.address }, discovery = discovery, summary = summary, error = error, progress = progress) }
                     active = null
                 }
             }

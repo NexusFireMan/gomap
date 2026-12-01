@@ -34,6 +34,7 @@ type event struct {
 	Summary       *scanner.ConnectSummary `json:"summary,omitempty"`
 	Error         string                  `json:"error,omitempty"`
 	Discovery     *discoverySummary       `json:"discovery,omitempty"`
+	Progress      *surveyProgress         `json:"progress,omitempty"`
 	HostResult    *hostObservation        `json:"host_result,omitempty"`
 }
 
