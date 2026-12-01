@@ -29,6 +29,11 @@
     <string name="all_results">Open + filtered</string>
     <string name="open_results">Open</string>
     <string name="results">Results</string>
+    <string name="scan_channel">Active scans</string>
+    <string name="active_scan">Scan running</string>
+    <string name="notification_retry">Notification setting updated. Press Start again; denied notifications remain available in Android active apps.</string>
+    <string name="background_failed">Unable to maintain the scan service; scan stopped.</string>
+    <string name="background_limit">Two-hour background safety limit reached; scan incomplete.</string>
     <string name="discovery_progress">Discovering hosts: %1$d/%2$d</string>
     <string name="port_progress">Scanning host-ports: %1$d/%2$d</string>
     <string name="elapsed_time">Elapsed: %1$d s</string>

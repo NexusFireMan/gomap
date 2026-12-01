@@ -2,6 +2,9 @@ package com.nexusfireman.gomap
 
 import android.app.Application
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.Manifest
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -41,10 +43,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import go.Seq
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +56,8 @@ import kotlinx.coroutines.delay
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
-class GoMapApplication : Application() {
+open class GoMapApplication : Application() {
+    open val scan: ScanViewModel by lazy { ScanViewModel(GoScanBackend(nativeReady)) }
     var nativeReady = false
         private set
     override fun onCreate() {
@@ -65,25 +69,34 @@ class GoMapApplication : Application() {
 }
 
 class MainActivity : ComponentActivity() {
-    private val scan: ScanViewModel by viewModels {
-        object : ViewModelProvider.Factory {
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                require(modelClass == ScanViewModel::class.java)
-                @Suppress("UNCHECKED_CAST")
-                return ScanViewModel(GoScanBackend((application as GoMapApplication).nativeReady)) as T
-            }
-        }
+    private val scan get() = (application as GoMapApplication).scan
+    private var notificationsRequested = false
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Toast.makeText(this, R.string.notification_retry, Toast.LENGTH_LONG).show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        notificationsRequested = savedInstanceState?.getBoolean("notifications_requested") ?: false
         enableEdgeToEdge()
-        setContent { GoMapTheme { ScanScreen(scan) } }
+        setContent { GoMapTheme { ScanScreen(scan, onStartScan = ::startScanService) } }
         lifecycleScope.launch {
             val address = withContext(Dispatchers.IO) { phoneAddress(applicationContext) }
             scan.initializeHost(address)
         }
     }
-    override fun onStop() { scan.stop(); super.onStop() }
+    private fun startScanService() {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsRequested && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationsRequested = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        try { startForegroundService(Intent(this, ScanForegroundService::class.java).setAction(ScanForegroundService.START)) }
+        catch (_: RuntimeException) { scan.failBackground(getString(R.string.background_failed)) }
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("notifications_requested", notificationsRequested)
+        super.onSaveInstanceState(outState)
+    }
 }
 
 @Composable
@@ -109,9 +122,10 @@ fun GoMapTheme(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanScreen(scan: ScanViewModel) {
+fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
     val state by scan.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var onlyOpen by remember { mutableStateOf(false) }
@@ -121,12 +135,14 @@ fun ScanScreen(scan: ScanViewModel) {
     var portMenu by remember { mutableStateOf(false) }
     val collapsedHosts = remember(state.startedAtNanos) { mutableStateMapOf<String, Boolean>() }
     var elapsedMs by remember(state.startedAtNanos) { mutableLongStateOf(0) }
-    LaunchedEffect(state.startedAtNanos, state.running) {
-        if (state.startedAtNanos != 0L) {
-            do {
-                elapsedMs = ((System.nanoTime() - state.startedAtNanos) / 1_000_000).coerceAtLeast(0)
-                if (state.running) delay(1000)
-            } while (state.running)
+    LaunchedEffect(state.startedAtNanos, state.running, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (state.startedAtNanos != 0L) {
+                do {
+                    elapsedMs = ((System.nanoTime() - state.startedAtNanos) / 1_000_000).coerceAtLeast(0)
+                    if (state.running) delay(1000)
+                } while (state.running)
+            }
         }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -205,7 +221,7 @@ fun ScanScreen(scan: ScanViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !state.running && state.authorized && state.host.isNotBlank() && (state.discoveryOnly || state.effectivePorts.isNotBlank()), onClick = {
                             if (needsLocalNetworkPermission(Build.VERSION.SDK_INT, context.checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED)) permissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
-                            else scan.start()
+                            else onStartScan()
                         }) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.start)) }
                         OutlinedButton(enabled = state.phase == ScanPhase.RUNNING, onClick = scan::stop) {
                             Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.stop))

@@ -7,8 +7,8 @@ release or an Android runtime certification. The CLI and Termux profile remain
 separate; the APK supports TCP CONNECT, optional native service/banner detection
 and bounded CIDR host discovery without root.
 
-The app uses Kotlin/Jetpack Compose, an owning ViewModel and a single background
-consumer. `gomobile bind` generates a JNI/AAR bridge to existing Go code. There
+The app uses Kotlin/Jetpack Compose, an application-scoped scan controller, a
+foreground service and a single background consumer. `gomobile bind` generates a JNI/AAR bridge to existing Go code. There
 is no CLI subprocess, embedded localhost server or duplicated protocol engine.
 
 - `pkg/scanner/connect_context.go`: cancellable runner reusing GoMap's CONNECT
@@ -105,8 +105,9 @@ The app now calls `StartSurvey(target, ports, services, discoverOnly)`:
   observed open counts and a disclosed hostname only when unambiguous. Collapsing
   or filtering changes presentation only, not the scan or exported evidence.
 
-Full-range scans can take minutes at the unchanged 100-starts/s budget and must
-remain in the foreground. Queue bounds, synthetic 65535-row delivery/export tests
+Full-range scans can take minutes at the unchanged 100-starts/s budget. An explicit
+Start launches a foreground service so the UI can leave the foreground or the
+screen can lock without cancelling the scan. Queue bounds, synthetic 65535-row delivery/export tests
 and count reconciliation are not physical-device memory/battery certification.
 
 There are no retries, DNS, UDP, SYN, raw sockets, source rotation or interface
@@ -148,18 +149,43 @@ replacing a session.
 
 ## Lifecycle, Permissions And Storage
 
-The controller allows one UI-owned session and joins it before allowing another.
+The controller allows one application-scoped session and joins it before allowing another.
 Kotlin referential identity (`===`), not generated Go proxy equality, distinguishes
-runs. A ViewModel retains results across configuration changes. Leaving the
-foreground or disposing the owner cancels the run. There is no automatic resume,
-foreground service, wake lock or background scan. Process death loses RAM results.
+runs. Activity stop, recreation and task removal do not cancel the foreground
+service. Stop in the app or notification cancels the run and preserves partial
+coverage. Service destruction cancels work; process death or Android's user stop
+can terminate the process without callbacks and lose RAM results. The service is
+non-exported, `START_NOT_STICKY`, and never resumes scans after process death or reboot.
 
-The manifest declares `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK`, not root, location,
+Start promotes the service before native work and holds a partial CPU wake lock
+only for that run, releasing it on completion, failure, cancellation or service
+destruction. A two-hour safety deadline cancels with an explicit incomplete error;
+the wake lock also has a platform timeout. The notification is ongoing, low
+importance, offers Stop/open-app actions and redacts targets/banners on the lock
+screen. Foreground service type `specialUse` describes this user-initiated network
+assessment; publishing on Google Play would require policy review, not merely a
+successful build. See [foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
+and [wake lock lifetime](https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/set).
+
+This removes the application's screen-lock cancellation, not Android power/network
+restrictions: Doze, vendor battery controls, force-stop and Wi-Fi/VPN loss can still
+interrupt work or network access. No automatic battery-optimization exemption,
+Wi-Fi lock or reconnection/rescan is requested. Validate long screen-off runs on
+the physical device; consider its app battery settings when restrictions apply.
+See [Doze and App Standby](https://developer.android.com/training/monitoring-device-state/doze-standby).
+
+The manifest declares `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_LOCAL_NETWORK`,
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK` and
+`POST_NOTIFICATIONS`, not root, location,
 broad storage, a VPN service or interface-management privileges. On API 37+,
 Start requests local-network permission when missing. A grant never starts a scan:
 the user must press Start again. Denial leaves scanning stopped. This flow still
 needs device validation. See [Android network permissions](https://developer.android.com/develop/connectivity/network-ops/connecting)
 and [local-network protection](https://developer.android.com/privacy-and-security/local-network-permission).
+On API 33+, the first Start requests notification permission when missing; the
+callback never scans and asks the user to press Start again. If denied, foreground
+execution remains allowed, but Android exposes the service in active apps rather
+than the notification drawer. See [notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission).
 
 Scan data stays in memory; backups are disabled and the app does not log scan
 payloads or persist history. Export uses Android's document picker only on an

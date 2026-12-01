@@ -753,6 +753,9 @@ pending; see the Android guide for bounds and foreground-only behavior.
 Discovery and port phases show delivered-result progress and elapsed time.
 Visible port results are grouped by host in collapsible sections with observed
 open counts and unambiguous disclosed names; filtering does not discard export evidence.
+Explicit Start runs through a foreground service with Stop notification and bounded
+CPU wake time, so locking the screen no longer cancels the scan. Doze, OEM power
+restrictions and network loss remain device-validation concerns; see the Android guide.
 
 ## Responsible Use
 

@@ -72,6 +72,7 @@ class GoScanBackend(private val ready: Boolean = true) : ScanBackend {
 
 private class RunControl {
     val cancelled = AtomicBoolean()
+    @Volatile var failure: String? = null
     @Volatile var session: ScanSession? = null
     fun cancel() { cancelled.set(true); session?.cancel() }
     fun attach(value: ScanSession) { session = value; if (cancelled.get()) value.cancel() }
@@ -136,6 +137,15 @@ class ScanViewModel(
             mutableState.update { it.copy(phase = ScanPhase.STOPPING) }
             run.cancel()
         }
+    }
+
+    internal fun failBackground(message: String) = synchronized(gate) {
+        if (disposed) return@synchronized
+        active?.let { run ->
+            run.failure = message
+            mutableState.update { it.copy(phase = ScanPhase.STOPPING) }
+            run.cancel()
+        } ?: mutableState.update { it.copy(phase = ScanPhase.FAILED, error = message) }
     }
 
     private fun execute(run: RunControl, host: String, ports: String, services: Boolean, discoveryOnly: Boolean) {
@@ -213,6 +223,7 @@ class ScanViewModel(
             }
             synchronized(gate) {
                 if (active === run) {
+                    error = error ?: run.failure
                     val phase = when {
                         error != null -> ScanPhase.FAILED
                         run.cancelled.get() || summary?.cancelled == true -> ScanPhase.CANCELLED

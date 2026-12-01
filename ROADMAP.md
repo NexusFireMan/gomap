@@ -75,6 +75,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Remove activity-stop cancellation through user-started foreground-service ownership, notification controls and bounded CPU wake time, with deterministic lifecycle/resource tests. Physical screen-off/Doze/network and battery validation remains open; this is not an OS restriction bypass.
+
 - [x] Add native discovery/port phase totals, delivered-result progress and elapsed time, plus independently collapsible host result groups with observed open counts and unambiguous disclosed names. Validate phase ordering, sparse/dense totals, negative frames and grouped UI behavior with deterministic fixtures; device validation remains separate.
 
 - [x] Add opt-in `--mobile` scan defaults and compact evidence-preserving text without changing desktop defaults; retain explicit performance overrides and structured row schemas.

@@ -29,6 +29,11 @@
     <string name="all_results">Abiertos + filtrados</string>
     <string name="open_results">Abiertos</string>
     <string name="results">Resultados</string>
+    <string name="scan_channel">Escaneos activos</string>
+    <string name="active_scan">Escaneo en curso</string>
+    <string name="notification_retry">Permiso de notificación actualizado. Pulsa Iniciar de nuevo; si lo deniegas, el servicio sigue visible en las aplicaciones activas de Android.</string>
+    <string name="background_failed">No se ha podido mantener el servicio; escaneo detenido.</string>
+    <string name="background_limit">Límite de seguridad de dos horas alcanzado; escaneo incompleto.</string>
     <string name="discovery_progress">Descubriendo hosts: %1$d/%2$d</string>
     <string name="port_progress">Escaneando host-puertos: %1$d/%2$d</string>
     <string name="elapsed_time">Transcurrido: %1$d s</string>
