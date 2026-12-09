@@ -6,7 +6,10 @@ delay="${GOMAP_DOWNLOAD_RETRY_DELAY_SECONDS:-15}"
 [[ "$delay" =~ ^[0-9]{1,3}$ ]] || { echo 'Invalid dependency retry delay.' >&2; exit 64; }
 status=1
 for attempt in 1 2 3; do
-  if "$gradle" -p "$root/android" :app:prepareBuildDependencies --no-daemon; then
+  arguments=(-p "$root/android" :app:prepareBuildDependencies --no-daemon)
+  if (( attempt > 1 )); then arguments+=(--refresh-dependencies); fi
+  if (( attempt == 3 )); then arguments+=(--info); fi
+  if "$gradle" "${arguments[@]}"; then
     exit 0
   else
     status=$?
