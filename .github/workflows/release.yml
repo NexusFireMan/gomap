@@ -11,6 +11,7 @@ permissions:
 jobs:
   verify-main:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +32,7 @@ jobs:
   sign-android:
     needs: android
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: android-release
     steps:
       - uses: actions/checkout@v4
@@ -69,6 +71,7 @@ jobs:
           set -euo pipefail
           umask 077
           : "${ANDROID_KEYSTORE_BASE64:?Configure the Android release keystore first}"
+          test "$GOMAP_ANDROID_CERT_SHA256" = "$(cat android/release-certificate.sha256)"
           export GOMAP_ANDROID_KEYSTORE="$RUNNER_TEMP/gomap-release.jks"
           trap 'rm -f -- "$GOMAP_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GOMAP_ANDROID_KEYSTORE"
@@ -87,6 +90,7 @@ jobs:
     needs: sign-android
     name: Goreleaser
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:

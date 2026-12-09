@@ -17,7 +17,7 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Raise the enforced total statement coverage floor past 25% to 40%, consistently in local checks and CI.
 - [x] Raise the enforced total statement coverage floor to 60% with sufficient headroom and meaningful tests.
 - Integrated v2.5.0 validation reached 59.3% total coverage. Parser regressions do not imply complete installer/updater or CLI entry-point coverage; those remain follow-up work.
-- The enforced coverage floor is 60%. Android, compact mobile reports and CLI timing changes must be validated together; branch-local coverage readings are not an integrated release gate.
+- Integrated Android, compact mobile reports and CLI timing validation reaches 74.7% total statement coverage; the enforced floor is 60%. This does not certify physical Android behavior or complete VPN coverage.
 
 ## Detection and Scan Reliability
 
@@ -78,7 +78,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 ## Android And Termux
 
 - [x] Prepare distinct minified production APK packaging, JNI retention checks, disposable signing regressions and tag-release APK/certificate/checksum integration without exposing signing credentials to dependency builds.
-- [ ] Configure and back up the persistent Android release key, pin its certificate, approve the protected signing environment, and validate the actual minified/signed APK and update continuity on physical devices before distribution.
+- [x] Configure a persistent Android release key outside Git, pin its public certificate and protect the signing environment with tag restrictions and maintainer approval.
+- [ ] Keep an independently recoverable encrypted backup outside the development VM, and validate the actual minified/signed APK and update continuity on physical devices before distribution.
 
 - [x] Add bounded, local in-APK DEV diagnostic sampling and frozen JSON export for process CPU/PSS, optional RSS, FD counts, device battery/temperature/thermal and screen/idle state. Cover units, missing data, cap/cleanup, disabled collection, errors and cancellation with fixtures. Actual device measurements and energy attribution remain separate open work.
 

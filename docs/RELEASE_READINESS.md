@@ -13,6 +13,33 @@ network coverage. No release version/tag is assigned by running these tests.
 - Review `CHANGELOG.md` Unreleased entries, compatibility notes and remaining limitations. Leave historical released sections unchanged.
 - Promote only through a reviewed `dev` to `main` merge-commit PR, then explicitly select a semantic version and publish its tag as described in [release workflow](RELEASE_WORKFLOW.md). Do not publish from the validation branch.
 
+## December 9 Integration Check
+
+The temporary pre-release branch combines Android, compact Termux reports and
+CLI timing/quiet-output changes without updating protected `dev` or `main`.
+`make ci` passes on the combined tree with 74.7% statement coverage. A combined
+`--quiet --mobile` regression covers both table and streaming results; compact
+summaries must not bypass quiet mode. The APK host suite has 51 passing JVM tests.
+
+Production packaging uses a separate application ID, minification with retained
+Go JNI classes, minimum API 31, target API 37 and ARM64/x86_64 libraries. The
+build scripts check metadata and 16 KB ZIP/ELF alignment. Signing fixtures use
+disposable keys; the persistent production identity is pinned separately in
+`android/release-certificate.sha256`. The signing environment is restricted to
+`v*` tags and requires maintainer approval, with administrator bypass disabled.
+Key creation/configuration does not publish an APK or assign a release tag.
+
+No device is connected to this development VM. Physical native execution,
+permissions, screen-off lifecycle and update continuity for the actual minified,
+persistently signed candidate remain required. Independent encrypted key backup
+outside the VM also remains a maintainer task. Historical debug-device reports
+are not a production-variant sign-off.
+
+The separately recorded VPN experiment still leaves inconclusive ports with
+desktop defaults. Do not treat successful adjusted-profile runs, unit tests or
+APK packaging as closure of full-range CONNECT stability work. Raw lab reports,
+target identities, keystore contents and credentials are not part of this document.
+
 ## Two-VM Regression
 
 The opt-in test defaults to the authorized lab fixtures `10.0.11.6` (Windows)
