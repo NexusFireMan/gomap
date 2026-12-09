@@ -42,6 +42,9 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  extra_files:
+    - glob: android/build/release-assets/*.apk
+    - glob: android/build/release-assets/android-signing-certificate.pem
 
 nfpms:
   - id: packages
@@ -54,7 +57,7 @@ nfpms:
     formats:
       - deb
     bindir: /usr/bin
-    builds:
+    ids:
       - gomap
     contents:
       - src: THIRD_PARTY_NOTICES.md
@@ -74,6 +77,9 @@ changelog:
       - "^chore:"
 
 release:
+  extra_files:
+    - glob: android/build/release-assets/*.apk
+    - glob: android/build/release-assets/android-signing-certificate.pem
   draft: false
   prerelease: auto
   make_latest: true

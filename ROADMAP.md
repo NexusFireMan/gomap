@@ -75,6 +75,9 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Prepare distinct minified production APK packaging, JNI retention checks, disposable signing regressions and tag-release APK/certificate/checksum integration without exposing signing credentials to dependency builds.
+- [ ] Configure and back up the persistent Android release key, pin its certificate, approve the protected signing environment, and validate the actual minified/signed APK and update continuity on physical devices before distribution.
+
 - [x] Add bounded, local in-APK DEV diagnostic sampling and frozen JSON export for process CPU/PSS, optional RSS, FD counts, device battery/temperature/thermal and screen/idle state. Cover units, missing data, cap/cleanup, disabled collection, errors and cancellation with fixtures. Actual device measurements and energy attribution remain separate open work.
 
 - [x] Add explicit Conservative/Balanced/Fast Android performance presets and bounded port-connection timeout control, shared pacing across phases, unchanged Balanced/CLI defaults and frozen/native-applied settings in JSON. Physical throughput, coverage, thermal and battery comparisons remain open; preset implementation is not device optimization certification.

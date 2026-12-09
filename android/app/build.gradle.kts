@@ -10,11 +10,13 @@ android {
     buildToolsVersion = "36.0.0"
     ndkVersion = "30.0.16248370"
     defaultConfig {
-        applicationId = "com.nexusfireman.gomap.dev"
+        applicationId = "com.nexusfireman.gomap"
         minSdk = 31
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.7.0-dev"
+        versionCode = providers.gradleProperty("gomapVersionCode").orElse("10").get().toInt().also {
+            require(it in 1..2100000000) { "Invalid Android version code" }
+        }
+        versionName = providers.gradleProperty("gomapVersionName").orElse("0.7.1-dev").get()
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -32,7 +34,12 @@ android {
         unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") }
     }
     buildTypes {
-        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
+        debug { applicationIdSuffix = ".dev" }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
 }
 

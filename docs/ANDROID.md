@@ -327,7 +327,7 @@ bash android/build-apk.sh
 Override environment paths for other installations. The script builds the AAR,
 runs JVM tests/lint, assembles debug and instrumentation APKs, then checks the
 debug signature, minimum/target SDK, 16 KB ZIP alignment and native ELF alignment.
-The app ID is `com.nexusfireman.gomap.dev`, version `0.3.0-dev`; its local debug
+The development app ID is `com.nexusfireman.gomap.dev`, version `0.7.1-dev`; its local debug
 key is not suitable for distribution. A differently signed existing install may
 require removal before reinstalling, losing its local state.
 
@@ -401,11 +401,55 @@ still requires physical validation; broader runtime gates remain open.
 The separate Android workflow runs JVM tests/lint and builds/checks both debug
 APKs; it does not execute instrumentation. Android lint has no errors; pinned
 dependency/tool update advisories remain for review before release. Debug
-APK/AAR artifacts are ignored and are not published releases.
+APK/AAR artifacts are ignored and are not published releases. CI also assembles
+and statically checks the minified production variant; this is not native device
+execution or permission/lifecycle certification.
+
+## Production APK And Release Assets
+
+Production uses `com.nexusfireman.gomap`, without the development suffix or
+debuggable flag. It can coexist with the development app; this is not an in-place
+upgrade of `.dev`, and existing exports must be opened explicitly. R8 keep rules
+retain the generated Go JNI classes. DEV diagnostics default to disabled.
+
+Build an unsigned candidate without access to any signing key:
+
+```bash
+GOMAP_ANDROID_VERSION=2.7.0 GOMAP_ANDROID_VERSION_CODE=100 \
+  bash android/build-release-apk.sh
+```
+
+These are example metadata, not a release announcement. The script runs the
+debug-host JVM suite, release lint and minified release assembly, checks the
+production ID, version, non-debuggable manifest, minimum/target API, retained JNI
+classes, ARM64/x86_64 libraries and 16 KB ZIP/ELF alignment. The unsigned result
+is **not installable**. Run `bash android/release-config-test.sh` for bounded input
+validation. `android/release-signing-test.sh` exercises the signing path with a
+temporary one-day test key that is deleted, never published or used for updates.
+
+Tagged releases build the Android candidate before GoReleaser, sign only with a
+configured persistent key, verify its pinned public certificate fingerprint,
+and upload `gomap_<version>_android.apk` plus
+`android-signing-certificate.pem`. Both appear in `checksums.txt`. Missing signing
+configuration or a failed Android gate prevents the Release workflow from
+publishing; there is no debug-key fallback. Configure the `android-release`
+environment and its protected signing secrets as described in the
+[release workflow](RELEASE_WORKFLOW.md#android-apk).
+
+The APK version name comes from the tag; the integer version code comes from the
+Release workflow run number. Preserve that increasing counter across releases;
+do not reset it or reuse smaller values for the same production application ID.
+Only the maintainer's persistent signing key can provide update continuity.
+
+Before distribution, test the actual minified and persistently signed candidate
+on the Pixel and across the intended OS acceptance matrix. Debug/Robolectric
+success does not establish JNI behavior after shrinking or background/permission
+behavior on physical Android. See Android's [signing guidance](https://developer.android.com/studio/publish/app-signing)
+and [JNI keep-rule guidance](https://developer.android.com/topic/performance/app-optimization/keep-rules-overview).
 
 Still required: execute the OS acceptance matrix, permission denial/grant,
 stop/navigation/rotation, screen-off, Wi-Fi/VPN changes, export and RSS/FD
 stability against authorized lab scopes. Complete the runtime dependency/license
-inventory, dependency update review and release signing/distribution before a
+inventory, dependency update review and persistent-key setup/physical release validation before a
 public Android release. Validate CIDR discovery and service detection on physical
 devices; other CLI engines remain follow-up work.

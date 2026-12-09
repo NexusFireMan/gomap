@@ -710,6 +710,13 @@ One row per reported port, including uncertain and closed UDP outcomes, with col
 
 ## Termux And Mobile Terminals (Development)
 
+The native Android app has separate debug and minified production variants.
+The prepared tag workflow publishes `gomap_<version>_android.apk` in GitHub
+Release assets, with a pinned signing certificate and unified checksums, only
+after the Android build/signing gates pass. Persistent signing configuration
+and physical release-candidate validation are still required; an Actions debug
+artifact is not a stable release. See [Android release setup](docs/RELEASE_WORKFLOW.md#android-apk).
+
 The development branch adds an opt-in `--mobile` profile. It does not assume
 root or automatically change desktop/Android defaults. It uses 32 scan workers,
 a shared 100-attempt/s global limit and a 750 ms initial connection timeout
