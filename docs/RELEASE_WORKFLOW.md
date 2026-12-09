@@ -102,6 +102,50 @@ Users can install a release asset directly:
 sudo dpkg -i gomap_<version>_linux_amd64.deb
 ```
 
+## Android APK
+
+The tag-triggered Release workflow first checks ancestry against protected
+`main`. Its reusable Android build runs without signing credentials and checks
+debug-host JVM regressions, lint and minified release packaging. Production is
+`com.nexusfireman.gomap`; debug remains `.dev`. Android 12/API 31 is the minimum,
+target API is 37, and the universal APK contains ARM64 and x86_64 only.
+
+Configure the GitHub environment **android-release**, preferably with required
+maintainer approval. Add these secrets through GitHub Settings, never in files
+tracked by Git or pull-request comments:
+
+- `ANDROID_KEYSTORE_BASE64`: base64 encoding of the persistent production keystore.
+- `ANDROID_KEYSTORE_PASSWORD`: password for that keystore.
+- `ANDROID_KEY_ALIAS`: alias of its signing key.
+- `ANDROID_KEY_PASSWORD`: password for that private key.
+
+Set the environment variable `ANDROID_SIGNING_CERT_SHA256` to the independently
+verified public certificate SHA-256 digest (hex, optionally colon-separated).
+The public certificate is not a private key. Keep an encrypted, recoverable
+backup of the keystore and passwords outside GitHub; do not generate a new key
+per tag or use the SDK debug keystore. Follow [Android app signing](https://developer.android.com/studio/publish/app-signing).
+
+The signing job verifies the unsigned candidate before injecting credentials,
+decodes the keystore into a private temporary file, signs through `apksigner`
+using environment-based passwords, checks the expected certificate fingerprint
+and deletes the temporary keystore on exit. Only the signed APK and public
+certificate move to GoReleaser. Signing failure blocks that Release workflow;
+there is no unsigned/debug fallback. The separate existing GHCR tag workflow
+can still run independently; its success does not imply APK/release success.
+
+Release assets include `gomap_<version>_android.apk` and
+`android-signing-certificate.pem`; both are included in GoReleaser's unified
+`checksums.txt` using its [extra-file support](https://goreleaser.com/customization/package/checksum/).
+Version names follow the tag, while Android's integer version code follows the
+Release workflow run number. Keep this counter increasing for future upgrades.
+The production ID is separate from the existing development install; they may
+coexist and do not share app data.
+
+No release is authorized by building a candidate. Validate the actual minified,
+persistently signed APK on a device before distribution, including native
+loopback/authorized lab scanning, cancellation, screen lock, permission denial,
+export and update continuity. See [Android checks and limitations](ANDROID.md).
+
 ## Checksums
 
 GoReleaser publishes `checksums.txt` with release assets.
@@ -230,6 +274,8 @@ After a release, verify:
 
 - the GitHub Release exists and is not a draft
 - archives and `.deb` assets are uploaded
+- the Android APK and public signing certificate are uploaded, and both occur in `checksums.txt`
+- `apksigner verify --print-certs` confirms the expected Android release signer
 - `checksums.txt` is present
 - the `Release` workflow passed
 - the `Container` workflow passed

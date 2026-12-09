@@ -17,7 +17,7 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Raise the enforced total statement coverage floor past 25% to 40%, consistently in local checks and CI.
 - [x] Raise the enforced total statement coverage floor to 60% with sufficient headroom and meaningful tests.
 - Integrated v2.5.0 validation reached 59.3% total coverage. Parser regressions do not imply complete installer/updater or CLI entry-point coverage; those remain follow-up work.
-- Development validation including opt-in timeout recovery and the mobile profile reaches 72.7% total statement coverage; the enforced floor is 60%.
+- Development validation including opt-in timeout recovery, the mobile profile and the Android CONNECT/CIDR/service/profile bridge reaches 74.2% total statement coverage; the enforced floor is 60%.
 
 ## Detection and Scan Reliability
 
@@ -75,12 +75,30 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 ## Android And Termux
 
+- [x] Prepare distinct minified production APK packaging, JNI retention checks, disposable signing regressions and tag-release APK/certificate/checksum integration without exposing signing credentials to dependency builds.
+- [ ] Configure and back up the persistent Android release key, pin its certificate, approve the protected signing environment, and validate the actual minified/signed APK and update continuity on physical devices before distribution.
+
+- [x] Add bounded, local in-APK DEV diagnostic sampling and frozen JSON export for process CPU/PSS, optional RSS, FD counts, device battery/temperature/thermal and screen/idle state. Cover units, missing data, cap/cleanup, disabled collection, errors and cancellation with fixtures. Actual device measurements and energy attribution remain separate open work.
+
+- [x] Add explicit Conservative/Balanced/Fast Android performance presets and bounded port-connection timeout control, shared pacing across phases, unchanged Balanced/CLI defaults and frozen/native-applied settings in JSON. Physical throughput, coverage, thermal and battery comparisons remain open; preset implementation is not device optimization certification.
+
+- [x] Remove activity-stop cancellation through user-started foreground-service ownership, notification controls and bounded CPU wake time, with deterministic lifecycle/resource tests. Physical screen-off/Doze/network and battery validation remains open; this is not an OS restriction bypass.
+
+- [x] Add native discovery/port phase totals, delivered-result progress and elapsed time, plus independently collapsible host result groups with observed open counts and unambiguous disclosed names. Validate phase ordering, sparse/dense totals, negative frames and grouped UI behavior with deterministic fixtures; device validation remains separate.
+
 - [x] Add opt-in `--mobile` scan defaults and compact evidence-preserving text without changing desktop defaults; retain explicit performance overrides and structured row schemas.
 - [x] Bound the UDP result queue by worker count and cover full-range/deduplication/state/concurrency behavior with deterministic fake probes.
 - [ ] Validate the development profile on physical Termux devices without root: DNS, Wi-Fi/VPN, TCP/UDP states, narrow text, interruption, background/power behavior and private output paths.
 - [ ] Measure resource use, sustained throughput and thermal/battery behavior on representative devices before claiming an optimized device-specific budget or enabling automatic selection.
 - [ ] Add Android execution CI and reviewed release artifacts/checksums/updater behavior after interoperability validation; cross-compilation alone is not runtime support.
-- [ ] Define a separate APK architecture and permission/lifecycle/storage model while reusing native scan logic. No dates or privileged-feature support are promised.
+- [x] Define an initial APK architecture and permission/lifecycle/storage contract; add a cancellation-aware, bounded CONNECT bridge reusing native primitives, deterministic negative/lifecycle fixtures and separately pinned binding tools. See the [Android guide](docs/ANDROID.md); the bridge alone is not runtime certification.
+- [x] Build a development ARM64/x86_64 AAR with real SDK/NDK, minimum Android 12/API 31 and no maximum SDK; add repeatable builds and deterministic ZIP/XML/ELF compatibility checks, including 16 KB LOAD alignment. This is static validation, not an APK or runtime matrix completion.
+- [x] Implement a minimal Kotlin/Compose development APK with minimum API 31/target API 37, explicit authorization, Start/Stop, state filters, partial coverage and private-by-default JSON export. Resolve the SDK package as `platforms;android-37.0`; add Android build/JVM-test/lint CI, compiled loopback instrumentation and native APK alignment checks. Host UI fixtures cover narrow screens and 200% text; they do not execute JNI on Android.
+- [x] Extend the APK with bounded native service/banner detection and TCP IP/CIDR host discovery, separate host/port coverage and views, host-aware JSON rows, shared attempt pacing and cancelable TCP/TLS reads. Cover deterministic scope/state/identity/cleanup cases without external hosts; initial 0.2-dev operation is user-reported successful on Pixel 8 Pro/GrapheneOS/Android 17, not completion of the broader runtime matrix.
+- [x] Add Custom/Common (1000)/All (65535) port profiles, editable one-shot active-network IP autofill, larger bounded scope, full-range indexed/coalesced UI data and streaming JSON export. Validate exact membership, 65535-row delivery/export and explicit safety failure without live targets; physical full-range resource and network/autofill validation remain pending.
+- [x] Apply the Android port-scan budget to responding hosts after CIDR discovery; cover sparse, empty and over-budget responding sets without network access, preserving skipped scope as unreported.
+- Record user-reported initial CONNECT/UI lifecycle/export success on Pixel 8 Pro/GrapheneOS/Android 17; this does not complete the multi-device/runtime acceptance matrix.
+- [ ] Execute the Android 12-17 runtime matrix on hardware/emulators: JNI loopback, permission denial/grant without automatic scans, lifecycle cancellation/rotation, document export, Wi-Fi/VPN changes and RSS/FD stability. Review pinned dependency update advisories, complete the distribution/license inventory and release signing before publishing an Android release.
 
 ## Documentation and Release Workflow
 
