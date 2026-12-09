@@ -50,6 +50,7 @@ type jsonlRecord struct {
 	LatencyMs     int64  `json:"latency_ms,omitempty"`
 	Confidence    string `json:"confidence,omitempty"`
 	Evidence      string `json:"evidence,omitempty"`
+	HTTPRedirect  string `json:"http_redirect,omitempty"`
 	DetectionPath string `json:"detection_path,omitempty"`
 }
 
@@ -168,6 +169,7 @@ func PrintJSONLReport(w io.Writer, target string, targets []string, allResults m
 				LatencyMs:     r.LatencyMs,
 				Confidence:    r.Confidence,
 				Evidence:      r.Evidence,
+				HTTPRedirect:  r.HTTPRedirect,
 				DetectionPath: r.DetectionPath,
 			}
 			if err := enc.Encode(rec); err != nil {

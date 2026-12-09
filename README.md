@@ -367,6 +367,7 @@ Output:
   --capture-unknown opt-in bounded hex samples for unknown responses (implies -s)
   --evidence-bytes  sample size, 1-1024 bytes (default: 256)
   --stream          emit completed open-port results immediately (CONNECT, text/JSONL)
+  -q, --quiet       suppress text artwork, progress and summaries; retain results and stderr warnings
 
 Source and HTTP identity controls:
   --random-agent    randomize HTTP User-Agent on each request
@@ -391,6 +392,31 @@ Maintenance:
 ```
 
 ## Detection Realism (`-s`)
+
+CONNECT timing uses successful connections and connection refusals to estimate
+latency and variation. Adaptive deadlines may exceed the configured timeout when
+measured responses justify it, up to `--max-timeout`; timeout-only silence adds
+at most 100 ms of headroom. Retry-slot and pacing waits are excluded from these
+measurements. The configured timeout remains a floor; `--adaptive-timeout=false`
+uses it unchanged. A 45 ms RTT alone does not establish that a 500 ms deadline is
+insufficient: packet loss, congestion and target rate limits also matter.
+
+Defaults still use zero per-port retries. For authorized VPN comparisons, retain
+the exact command, version and JSON coverage, and compare the same port scope
+and scan type. Try bounded settings such as `--timeout 1000 --retries 1` when
+responses are lost; retries can increase runtime and do not guarantee a response.
+Silence never becomes confirmed `closed` without a refusal.
+
+HTTP redirects expose `HTTP 301 -> http://web.lab.invalid/ (redirect host: ...;
+possible vhost)` in normal service output, compact output and streaming. This is
+an observed `Location`, not a confirmed virtual host: GoMap does not follow it or
+resolve its hostname. JSON/JSONL include optional `http_redirect`; CSV retains its
+existing columns and includes the HTTP response in `evidence`. Relative redirects
+remain relative. Invalid, duplicate or oversized Locations produce no hint.
+
+For terse triage, use `gomap -q -s -p 22,80,443 10.0.11.6` or combine `-q` with
+`--stream`. Text results and host grouping remain; uncertainty and safety warnings
+go to stderr. Structured formats retain their complete metadata and summaries.
 
 When `-s` is enabled, gomap combines port-based hints and protocol/banner parsing to infer:
 

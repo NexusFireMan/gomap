@@ -46,6 +46,7 @@ type CLIOptions struct {
 	AdaptiveTimeout bool
 	DetailsFlag     bool
 	Stream          bool
+	Quiet           bool
 	RandomAgent     bool
 	RandomIP        bool
 	SourceInterface string
@@ -101,6 +102,8 @@ func ParseCLIOptions(args []string) (CLIOptions, error) {
 	fs.BoolVar(&opts.AdaptiveTimeout, "adaptive-timeout", true, "enable adaptive timeout tuning during scan")
 	fs.BoolVar(&opts.DetailsFlag, "details", false, "include latency/confidence/evidence columns in table output")
 	fs.BoolVar(&opts.Stream, "stream", false, "emit completed open-port results immediately (CONNECT, text or JSONL)")
+	fs.BoolVar(&opts.Quiet, "quiet", false, "suppress text banner, progress and summaries; retain results and warnings")
+	fs.BoolVar(&opts.Quiet, "q", false, "alias for --quiet")
 	fs.StringVar(&opts.SNMPConfig, "snmp-config", "", "private per-IP SNMPv3 credential JSON file (UDP only)")
 	fs.BoolVar(&opts.RandomAgent, "random-agent", false, "randomize HTTP User-Agent on each request (service detection)")
 	fs.BoolVar(&opts.RandomIP, "random-ip", false, "enable randomized source-IP or HTTP identity controls")
@@ -374,6 +377,7 @@ func printHelp(w *os.File) {
   --capture-unknown          opt-in bounded hex evidence; enables -s (sensitive)
   --evidence-bytes <N>       sample limit, 1-1024 bytes (default: 256)
   --stream                   emit completed open-port results immediately (CONNECT, text/JSONL)
+  -q, --quiet                results only in text; warnings remain on stderr
 
 %sSource & HTTP Identity Controls:%s
   --random-agent             random User-Agent per request

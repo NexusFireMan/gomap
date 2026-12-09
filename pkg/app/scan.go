@@ -45,6 +45,7 @@ type ScanRequest struct {
 	AdaptiveTimeout bool
 	Details         bool
 	Stream          bool
+	Quiet           bool
 	RandomAgent     bool
 	RandomIP        bool
 	SourceInterface string
@@ -75,6 +76,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	}
 	limiter := scanner.NewAttemptLimiter(req.GlobalRate)
 	machineOutput := req.Format != "text"
+	progressOutput := !machineOutput && !req.Quiet
 	if req.ScanType == "" {
 		req.ScanType = "connect"
 	}
@@ -197,7 +199,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		}
 	}
 	if req.RandomIP && req.SourceInterface == "" && !machineOutput {
-		fmt.Printf("%s\n", output.StatusWarn("--random-ip without --source-interface changes HTTP headers only; TCP source addresses remain unchanged."))
+		fmt.Fprintln(os.Stderr, output.StatusWarn("--random-ip without --source-interface changes HTTP headers only; TCP source addresses remain unchanged."))
 	}
 	var sourceIPs []net.IP
 	if req.SourceInterface != "" {
@@ -209,12 +211,12 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			defer func() {
 				if cleanupErr := managed.Close(); cleanupErr != nil {
 					resultErr = errors.Join(resultErr, cleanupErr)
-				} else if !machineOutput && managed.AddedCount() > 0 {
+				} else if progressOutput && managed.AddedCount() > 0 {
 					fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source IP cleanup complete: %d temporary address(es) removed from %s.", managed.AddedCount(), req.SourceInterface)))
 				}
 			}()
 			sourceIPs = managed.IPs()
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source interface %s: %d managed IP(s) active; %d added for this scan.", req.SourceInterface, len(sourceIPs), managed.AddedCount())))
 			}
 		} else {
@@ -222,7 +224,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			if err != nil {
 				return err
 			}
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source interface %s: %d assigned IP(s) available for socket binding.", req.SourceInterface, len(sourceIPs))))
 			}
 		}
@@ -231,11 +233,11 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		}
 	}
 	if req.UDP && !req.NoDiscovery && scanner.IsCIDR(req.Target) && len(targets) > 1 && !machineOutput {
-		fmt.Printf("%s\n", output.StatusWarn("UDP CIDR scans still use TCP host discovery. Use -nd to scan every host when UDP-only targets are expected."))
+		fmt.Fprintln(os.Stderr, output.StatusWarn("UDP CIDR scans still use TCP host discovery. Use -nd to scan every host when UDP-only targets are expected."))
 	}
 
 	if !req.NoDiscovery && scanner.IsCIDR(req.Target) && len(targets) > 1 {
-		if !machineOutput {
+		if progressOutput {
 			fmt.Printf("%s\n", output.Info(fmt.Sprintf("🔍 Discovering active hosts in %s...", output.Host(req.Target))))
 		}
 		discoveryOpts := scanner.DiscoveryOptions{
@@ -252,7 +254,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				NumWorkers: 12,
 				SourceIPs:  sourceIPs,
 			}
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusWarn("Ghost discovery profile active: low-noise probes on 443,80,22. Use -nd to skip discovery completely."))
 			}
 		}
@@ -289,24 +291,28 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				}
 				return nil
 			}
+			if req.Quiet {
+				_, err := fmt.Fprintln(os.Stderr, output.StatusWarn("No active hosts found in the specified range."))
+				return err
+			}
 			if _, err := fmt.Fprintf(destWriter, "%s\n", output.StatusWarn("No active hosts found in the specified range.")); err != nil {
 				return err
 			}
 			return output.WriteScanMetrics(destWriter, metrics)
 		}
 
-		if !machineOutput {
+		if progressOutput {
 			fmt.Printf("%s\n\n", output.Success(fmt.Sprintf("✓ Found %s active hosts, starting port scan...", output.Count(len(targets)))))
 		}
 	}
 	if req.MaxHosts > 0 && len(targets) > req.MaxHosts {
 		if !machineOutput {
-			fmt.Printf("%s\n", output.StatusWarn(fmt.Sprintf("Limiting scan to first %d host(s) due to --max-hosts.", req.MaxHosts)))
+			fmt.Fprintln(os.Stderr, output.StatusWarn(fmt.Sprintf("Limiting scan to first %d host(s) due to --max-hosts.", req.MaxHosts)))
 		}
 		targets = targets[:req.MaxHosts]
 	}
 
-	if !machineOutput {
+	if progressOutput {
 		if req.Mobile {
 			profile := "mobile"
 			if req.GhostMode {
@@ -407,7 +413,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			if synErr != nil {
 				engineUsed = "connect (syn fallback)"
 				if !machineOutput {
-					fmt.Printf("%s\n", output.StatusWarn(fmt.Sprintf("SYN scan unavailable on %s (%v). Falling back to connect scan.", targetIP, synErr)))
+					fmt.Fprintln(os.Stderr, output.StatusWarn(fmt.Sprintf("SYN scan unavailable on %s (%v). Falling back to connect scan.", targetIP, synErr)))
 				}
 				var diag scanner.ConnectDiagnostics
 				openResults, diag = s.ScanWithDiagnostics(portsToScan, req.ServiceDetect)
@@ -477,7 +483,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		return nil
 	}
 
-	if req.Mobile {
+	if req.Mobile && !req.Quiet {
 		return writeMobileTextReport(destWriter, formatter, req.Stream, targets, allResults, connectDiagnostics, metrics, scanDuration)
 	}
 	var textReport bytes.Buffer
@@ -495,6 +501,15 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				return err
 			}
 		}
+	}
+	if req.Quiet {
+		if warnings := connectWarnings(targets, connectDiagnostics); warnings != "" {
+			if _, err := fmt.Fprint(os.Stderr, warnings); err != nil {
+				return err
+			}
+		}
+		_, err := destWriter.Write(textReport.Bytes())
+		return err
 	}
 	textReport.WriteString(connectWarnings(targets, connectDiagnostics))
 	textReport.WriteString(hostSummaries(targets, allResults, connectDiagnostics))

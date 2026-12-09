@@ -20,6 +20,7 @@ type ScanResult struct {
 	LatencyMs     int64         `json:"latency_ms,omitempty"`
 	Confidence    string        `json:"confidence,omitempty"`
 	Evidence      string        `json:"evidence,omitempty"`
+	HTTPRedirect  string        `json:"http_redirect,omitempty"`
 	DetectionPath string        `json:"detection_path,omitempty"`
 }
 

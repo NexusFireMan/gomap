@@ -24,6 +24,8 @@ Note: this changelog is maintained from this point forward in the project histor
 
 - Add an experimental Android CONNECT library foundation: cancellable native sessions, bounded JSON events with explicit partial coverage, lifecycle/negative fixtures, separately pinned binding tools and a repeatable Android 12/API 31 ARM64/x86_64 AAR build with static SDK/ABI/16 KB ELF checks. No Android runtime certification, privileged support or CLI behavior change is included.
 - Add a native Kotlin/Compose development APK (minimum API 31, target API 37): explicit authorization and Start/Stop, bounded background JNI consumption, state filters, partial coverage, foreground cancellation, English/Spanish resources and explicit JSON document export without scan-history persistence. Add deterministic controller/protocol/UI tests, narrow/large-font host screenshots, compiled loopback instrumentation and a separate Android build workflow. Physical JNI, permission/lifecycle and OS-matrix validation remain pending; debug artifacts are not public releases.
+- Add `-q`/`--quiet` for text triage without artwork, progress or final summaries; retain results and stderr warnings, leaving structured reports complete.
+- Surface bounded HTTP redirect/possible-vhost hints without following URLs or resolving disclosed names; add optional `http_redirect` to JSON/JSONL and preserve CSV headers.
 
 - Add experimental opt-in `--mobile` scan defaults and compact text blocks for Termux/narrow terminals. Honor explicit global-rate disabling and manual settings, keep desktop defaults and structured row schemas unchanged, and record the selected profile in optional JSON metadata. Physical Android validation and packaging remain pending.
 
@@ -40,6 +42,7 @@ Note: this changelog is maintained from this point forward in the project histor
 - Hide closed and unknown ports from the Android port list: default to open plus filtered, with an open-only filter. Preserve all native observations, coverage counts and JSON export evidence.
 
 - Apply the Android survey host-port budget after CIDR discovery instead of rejecting the entire candidate network. Scan only responding hosts when they fit; otherwise stop before port scanning with an explicit scope error. Preserve silent/skipped pairs as unreported, bounded delivery and shared rate/concurrency limits; add deterministic sparse/dense/empty network regressions.
+- Let adaptive CONNECT deadlines reflect measured response latency and variation, including connection refusals, instead of always capping at configured timeout + 100 ms. Exclude retry-slot/pacing queues from samples and record the first response before releasing parallel workers. Keep bounded silence backoff, configured limits, retry defaults and conservative state classification; VPN timing/coverage gains require like-for-like live validation.
 
 ## [2.6.0] - 2026-11-04
 
