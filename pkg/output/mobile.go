@@ -30,6 +30,7 @@ func (of *OutputFormatter) compactResult(host string, result scanner.ScanResult)
 	if of.IncludeServices {
 		field("version", result.Version)
 		field("hostname", result.Hostname)
+		field("redirect", result.HTTPRedirect)
 	}
 	if of.IncludeDetails {
 		field("latency_ms", strconv.FormatInt(result.LatencyMs, 10))

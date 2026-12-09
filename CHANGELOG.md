@@ -8,6 +8,9 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add `-q`/`--quiet` for text triage without artwork, progress or final summaries; retain results and stderr warnings, leaving structured reports complete.
+- Surface bounded HTTP redirect/possible-vhost hints without following URLs or resolving disclosed names; add optional `http_redirect` to JSON/JSONL and preserve CSV headers.
+
 - Add experimental opt-in `--mobile` scan defaults and compact text blocks for Termux/narrow terminals. Honor explicit global-rate disabling and manual settings, keep desktop defaults and structured row schemas unchanged, and record the selected profile in optional JSON metadata. Physical Android validation and packaging remain pending.
 
 - Add a static Astro/Starlight project portal alongside signed APT on GitHub Pages, with README-derived reference pages, local search and responsive documentation. Validate composition without altering package/key/metadata paths; keep website builds separate from signing credentials.
@@ -17,6 +20,8 @@ Note: this changelog is maintained from this point forward in the project histor
 - Bound the UDP result channel by active workers and drain results during production, rather than buffering the whole requested port range; preserve sorted observations, uncertain states and duplicate-port handling.
 
 ### Fixed
+
+- Let adaptive CONNECT deadlines reflect measured response latency and variation, including connection refusals, instead of always capping at configured timeout + 100 ms. Exclude retry-slot/pacing queues from samples and record the first response before releasing parallel workers. Keep bounded silence backoff, configured limits, retry defaults and conservative state classification; VPN timing/coverage gains require like-for-like live validation.
 
 ## [2.6.0] - 2026-11-04
 

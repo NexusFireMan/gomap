@@ -49,6 +49,7 @@ type Scanner struct {
 
 	adaptiveMu       sync.Mutex
 	ewmaLatency      time.Duration
+	latencyVariation time.Duration
 	failureStreak    int
 	successCount     int
 	failureCount     int
@@ -223,7 +224,9 @@ func (s *Scanner) scanPortsReportWithDial(ports []int, detectServices bool, dial
 			s.lastConnectStart = time.Now()
 			s.adaptiveMu.Unlock()
 		}
+		started := time.Now()
 		conn, err := dial(address, timeout)
+		s.recordDialOutcome(err, time.Since(started))
 		firstDial.Do(func() { close(firstDialDone) })
 		return conn, err
 	}
@@ -247,13 +250,14 @@ func (s *Scanner) scanPortsReportWithDial(ports []int, detectServices bool, dial
 				var lastError error
 				attempts := 0
 				var timeoutMS int64
-				result := s.scanPortWithDial(port, detectServices, func(address string, timeout time.Duration) (net.Conn, error) {
+				result := s.scanPortWithMeasuredDial(port, detectServices, func(address string, timeout time.Duration) (net.Conn, error) {
 					if attempts > 0 {
 						retrySlots <- struct{}{}
 						defer func() { <-retrySlots }()
 						if rateLimiter != nil {
 							<-rateLimiter
 						}
+						timeout = s.connectTimeout()
 					}
 					attempts++
 					timeoutMS = timeout.Milliseconds()
@@ -319,6 +323,16 @@ func (s *Scanner) scanPortsReportWithDial(ports []int, detectServices bool, dial
 
 // scanPortWithDial scans one port and preserves the successful connection for detection.
 func (s *Scanner) scanPortWithDial(port int, detectServices bool, dial tcpDialFunc) ScanResult {
+	return s.scanPortWithMeasuredDial(port, detectServices, func(address string, timeout time.Duration) (net.Conn, error) {
+		started := time.Now()
+		conn, err := dial(address, timeout)
+		s.recordDialOutcome(err, time.Since(started))
+		return conn, err
+	})
+}
+
+// The supplied dial records network timing after any pacing or retry-slot wait.
+func (s *Scanner) scanPortWithMeasuredDial(port int, detectServices bool, dial tcpDialFunc) ScanResult {
 	address := net.JoinHostPort(s.Host, fmt.Sprintf("%d", port))
 	start := time.Now()
 
@@ -329,9 +343,7 @@ func (s *Scanner) scanPortWithDial(port int, detectServices bool, dial tcpDialFu
 
 	for attempt := 0; attempt <= s.Retries; attempt++ {
 		s.AttemptLimiter.Wait()
-		attemptStart := time.Now()
 		conn, err = dial(address, s.connectTimeout())
-		s.recordDialOutcome(err, time.Since(attemptStart))
 		if err == nil {
 			break
 		}
@@ -379,17 +391,18 @@ func (s *Scanner) scanPortWithDial(port int, detectServices bool, dial tcpDialFu
 	return result
 }
 
-// connectTimeout prevents a run dominated by filtered ports from progressively
-// expanding every dial timeout. Service probes continue to use currentTimeout.
+// Only observed TCP responses can raise the adaptive ceiling substantially;
+// silence alone gets at most 100 ms of headroom, not escalating timeouts.
 func (s *Scanner) connectTimeout() time.Duration {
-	timeout := s.currentTimeout()
-	if s.AdaptiveTimeout && s.Timeout > 0 {
-		ceiling := s.Timeout + 100*time.Millisecond
-		if timeout > ceiling {
-			return ceiling
-		}
+	if !s.AdaptiveTimeout {
+		return s.Timeout
 	}
-	return timeout
+	s.adaptiveMu.Lock()
+	rtt, variation, streak := s.ewmaLatency, s.latencyVariation, s.failureStreak
+	s.adaptiveMu.Unlock()
+	timeout := max(s.Timeout, s.MinAdaptiveTimeout, rtt+4*variation+100*time.Millisecond)
+	timeout += time.Duration(min(streak, 2)) * 50 * time.Millisecond
+	return min(timeout, s.MaxAdaptiveTimeout)
 }
 
 func (s *Scanner) currentTimeout() time.Duration {
@@ -445,16 +458,28 @@ func (s *Scanner) recordDialOutcome(dialErr error, latency time.Duration) {
 	if dialErr == nil {
 		s.successCount++
 		s.failureStreak = 0
+	} else {
+		s.failureCount++
+	}
+
+	// Refusals are TCP responses with useful timing, not censored timeout samples.
+	if dialErr == nil || dialErrorKind(dialErr) == "refused" {
 		if s.ewmaLatency == 0 {
 			s.ewmaLatency = latency
+			s.latencyVariation = latency / 2
 		} else {
-			// EWMA (75% historical + 25% newest) keeps timeout stable under bursty conditions.
+			delta := s.ewmaLatency - latency
+			if delta < 0 {
+				delta = -delta
+			}
+			s.latencyVariation = (s.latencyVariation*3 + delta) / 4
 			s.ewmaLatency = (s.ewmaLatency*3 + latency) / 4
+		}
+		if s.failureStreak > 0 {
+			s.failureStreak--
 		}
 		return
 	}
-
-	s.failureCount++
 	if isDialTimeoutError(dialErr) {
 		s.failureStreak++
 		return
@@ -515,6 +540,7 @@ func mergeOpenResult(a, b ScanResult) ScanResult {
 		out.Version = b.Version
 		out.Confidence = b.Confidence
 		out.Evidence = b.Evidence
+		out.HTTPRedirect = b.HTTPRedirect
 		out.DetectionPath = b.DetectionPath
 		if b.Hostname != "" {
 			out.Hostname = b.Hostname
@@ -606,6 +632,10 @@ func (s *Scanner) addJitter() {
 func (s *Scanner) grabBanner(conn net.Conn, port int, result *ScanResult) {
 	var banner string
 	defer func() {
+		result.HTTPRedirect = httpRedirectHint(banner)
+		if result.HTTPRedirect != "" {
+			result.Evidence = httpBannerEvidence(banner)
+		}
 		path := result.DetectionPath
 		if banner != "" && (strings.HasPrefix(path, "banner-parser") || strings.HasPrefix(path, "deep-version") || path == "active-probe" || path == "portmap-fallback" || path == "open-port-fallback") {
 			if _, incomplete := observedBannerText(banner); incomplete {

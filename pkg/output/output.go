@@ -34,6 +34,9 @@ func (of *OutputFormatter) WriteStreamResult(w io.Writer, host string, result sc
 	fmt.Fprintf(&line, "%s %s", net.JoinHostPort(terminalText(host), strconv.Itoa(result.Port)), terminalText(result.EffectiveState()))
 	if of.IncludeServices {
 		fmt.Fprintf(&line, " service=%q version=%q", terminalText(result.ServiceName), terminalText(result.Version))
+		if result.HTTPRedirect != "" {
+			fmt.Fprintf(&line, " redirect=%q", terminalText(result.HTTPRedirect))
+		}
 		if result.Hostname != "" {
 			fmt.Fprintf(&line, " hostname=%q", terminalText(result.Hostname))
 		}
@@ -125,6 +128,7 @@ func (of *OutputFormatter) PrintResults(results []scanner.ScanResult) {
 		result.Hostname = terminalText(result.Hostname)
 		result.Confidence = terminalText(result.Confidence)
 		result.Evidence = terminalText(result.Evidence)
+		result.HTTPRedirect = terminalText(result.HTTPRedirect)
 		clean[i] = result
 	}
 	if of.IncludeServices {
@@ -200,6 +204,9 @@ func (of *OutputFormatter) printWithServices(results []scanner.ScanResult) {
 			padANSI(Service(result.ServiceName), serviceColWidth),
 			Version(result.Version),
 		)
+		if result.HTTPRedirect != "" {
+			of.printf("        %s\n", result.HTTPRedirect)
+		}
 	}
 }
 

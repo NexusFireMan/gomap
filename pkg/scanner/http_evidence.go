@@ -3,11 +3,39 @@ package scanner
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 )
+
+// A Location is an observation, not confirmation of a virtual host. Never fetch it.
+func httpRedirectHint(banner string) string {
+	if !strings.Contains(banner, "\r\n\r\n") && !strings.Contains(banner, "\n\n") {
+		return ""
+	}
+	response, err := http.ReadResponse(bufio.NewReader(strings.NewReader(banner)), nil)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = response.Body.Close() }()
+	location := response.Header.Get("Location")
+	if response.StatusCode < 300 || response.StatusCode >= 400 || location == "" || len(location) > 1024 || len(response.Header.Values("Location")) != 1 {
+		return ""
+	}
+	target, err := url.Parse(location)
+	if err != nil || (target.Scheme != "" && target.Scheme != "http" && target.Scheme != "https") || (target.Host != "" && target.Hostname() == "") {
+		return ""
+	}
+	target.User = nil
+	hint := fmt.Sprintf("HTTP %d -> %s", response.StatusCode, target.String())
+	if target.Hostname() != "" {
+		hint += " (redirect host: " + target.Hostname() + "; possible vhost)"
+	}
+	return sanitizeVersionString(hint)
+}
 
 // Decode the captured response only; never follow a Location or fetch another URL.
 func parseSearchHTTP(banner string) (string, string) {

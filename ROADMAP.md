@@ -66,6 +66,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Add opt-in completion-order text/JSONL streaming for CONNECT results with deterministic delivery, deduplication and writer-error regressions.
 
 - [ ] Stabilize full-range CONNECT results across constrained VirtualBox and VPN lab networks. The [October 22 matrix](docs/CONNECT_BENCHMARK.md) retains Windows open-set changes and transient timeouts; baseline retention does not close this task.
+- [x] Add deterministic CONNECT response/jitter timing regressions, including refusals, bounded silence, configured limits and startup priming; exclude retry/pacing queue time from adaptive samples. This does not close the live-network stability task above.
+- [x] Add quiet text triage and visible HTTP redirect/possible-vhost hints without following disclosed URLs; preserve warnings and structured output metadata.
 - [x] Reproduce bounded selective timeout recovery with deterministic clocks/fake dials and evaluate current/historical Windows/Linux/VPN cohorts; retain original observations and document costs in the [recovery evaluation](docs/SELECTIVE_RECOVERY.md).
 - [x] Add opt-in `--recover-timeouts` with cancellation-aware global/per-host pacing, a shared run-wide attempt/time budget, original/later JSON evidence, reconciled counters and exactly-once recovered-open callbacks; retain conservative labels and unchanged defaults. Broader natural-transient/live-platform validation remains separate.
 - [x] Add deterministic full-range CONNECT mixed-failure/worker/retry regressions and an opt-in repeated lab matrix that compares open-port sets and reports timing variance; fixture success does not establish full-range live-network stability.
