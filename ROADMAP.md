@@ -17,7 +17,7 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Raise the enforced total statement coverage floor past 25% to 40%, consistently in local checks and CI.
 - [x] Raise the enforced total statement coverage floor to 60% with sufficient headroom and meaningful tests.
 - Integrated v2.5.0 validation reached 59.3% total coverage. Parser regressions do not imply complete installer/updater or CLI entry-point coverage; those remain follow-up work.
-- Development validation including opt-in timeout recovery, the mobile profile and the Android CONNECT/CIDR/service/profile bridge reaches 74.2% total statement coverage; the enforced floor is 60%.
+- The enforced coverage floor is 60%. Android, compact mobile reports and CLI timing changes must be validated together; branch-local coverage readings are not an integrated release gate.
 
 ## Detection and Scan Reliability
 
@@ -87,6 +87,7 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Add native discovery/port phase totals, delivered-result progress and elapsed time, plus independently collapsible host result groups with observed open counts and unambiguous disclosed names. Validate phase ordering, sparse/dense totals, negative frames and grouped UI behavior with deterministic fixtures; device validation remains separate.
 
 - [x] Add opt-in `--mobile` scan defaults and compact evidence-preserving text without changing desktop defaults; retain explicit performance overrides and structured row schemas.
+- [x] Extend compact mobile output to scan headers, diagnostics, exposure, coverage and performance; bound final text rendering to a 4 KiB write buffer, propagate flush errors and cover schema/streaming regressions. Host-only allocation measurements are not device performance certification.
 - [x] Bound the UDP result queue by worker count and cover full-range/deduplication/state/concurrency behavior with deterministic fake probes.
 - [ ] Validate the development profile on physical Termux devices without root: DNS, Wi-Fi/VPN, TCP/UDP states, narrow text, interruption, background/power behavior and private output paths.
 - [ ] Measure resource use, sustained throughput and thermal/battery behavior on representative devices before claiming an optimized device-specific budget or enabling automatic selection.
