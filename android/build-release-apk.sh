@@ -11,6 +11,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 # Do not supply signing credentials to Gradle or dependency-build subprocesses.
 bash "$root/android/build-aar.sh"
+bash "$root/android/prepare-build-dependencies.sh"
 "$root/android/gradlew" -p "$root/android" :app:testDebugUnitTest :app:lintRelease \
   :app:assembleRelease --no-daemon \
   "-PgomapVersionName=$GOMAP_ANDROID_VERSION" "-PgomapVersionCode=$GOMAP_ANDROID_VERSION_CODE"

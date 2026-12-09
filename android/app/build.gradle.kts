@@ -45,6 +45,16 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+// Transport retries belong before compilation/tests, never around assertions.
+tasks.register("prepareBuildDependencies") {
+    doLast {
+        listOf("debugRuntimeClasspath", "debugUnitTestRuntimeClasspath",
+            "debugAndroidTestRuntimeClasspath", "releaseRuntimeClasspath").forEach {
+            configurations.getByName(it).resolve()
+        }
+    }
+}
+
 abstract class PrepareNotices : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)

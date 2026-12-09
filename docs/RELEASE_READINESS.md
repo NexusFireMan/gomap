@@ -29,6 +29,18 @@ disposable keys; the persistent production identity is pinned separately in
 `v*` tags and requires maintainer approval, with administrator bypass disabled.
 Key creation/configuration does not publish an APK or assign a release tag.
 
+An offline Linux-amd64 GoReleaser snapshot (publication disabled) also validates
+the archive/package path and unified checksums for the signed Android preview
+and public certificate. This narrowed packaging smoke does not establish the
+complete Darwin/Windows/ARM64 release matrix. The preview uses version
+`0.0.0-rc.1`, code 1, so a later normal release with the same signing identity
+and a higher workflow-run version code can update it.
+
+Initial clean-runner Android CI attempts failed during Maven dependency
+resolution, including HTTP 429; they were not test assertion failures. Dependency
+preparation now retries separately with a cap, while actual test/build tasks
+are never wrapped in those retries. Preserve initial failures when assessing CI.
+
 No device is connected to this development VM. Physical native execution,
 permissions, screen-off lifecycle and update continuity for the actual minified,
 persistently signed candidate remain required. Independent encrypted key backup

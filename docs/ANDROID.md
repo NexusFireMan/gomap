@@ -405,6 +405,12 @@ APK/AAR artifacts are ignored and are not published releases. CI also assembles
 and statically checks the minified production variant; this is not native device
 execution or permission/lifecycle certification.
 
+Dependency resolution has a separate three-attempt preparation phase to tolerate
+repository throttling. Its backoff never reruns JVM tests, lint or APK assembly;
+those execute once and retain their real failures. Local fixture tests cover the
+retry cap and command boundary. Version-update advisories are not waived by a
+successful build and do not constitute a vulnerability assessment.
+
 ## Production APK And Release Assets
 
 Production uses `com.nexusfireman.gomap`, without the development suffix or

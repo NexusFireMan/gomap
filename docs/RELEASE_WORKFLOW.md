@@ -120,11 +120,15 @@ tracked by Git or pull-request comments:
 - `ANDROID_KEY_PASSWORD`: password for that private key.
 
 Set the environment variable `ANDROID_SIGNING_CERT_SHA256` to the independently
-verified public certificate SHA-256 digest (hex, optionally colon-separated).
+verified public certificate SHA-256 digest (lowercase hex without separators).
 The variable must match the reviewed `android/release-certificate.sha256` pin;
 the signing job rejects a different identity. The public certificate is not a private key. Keep an encrypted, recoverable
 backup of the keystore and passwords outside GitHub; do not generate a new key
 per tag or use the SDK debug keystore. Follow [Android app signing](https://developer.android.com/studio/publish/app-signing).
+
+The maintained environment permits `v*` tags, requires approval from
+`NexusFireMan` and disables administrator bypass. Self-approval is permitted for
+the single maintainer; review this policy when adding maintainers.
 
 The signing job verifies the unsigned candidate before injecting credentials,
 decodes the keystore into a private temporary file, signs through `apksigner`

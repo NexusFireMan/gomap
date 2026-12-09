@@ -40,6 +40,8 @@ Note: this changelog is maintained from this point forward in the project histor
 ### Fixed
 
 - Preserve quiet output when combined with compact Termux summaries, including streaming; cover the combined mobile/quiet modes during pre-release integration.
+- Resolve repository-relative APK paths before running native archive checks from the binding module; exercise that path in the disposable signing fixture.
+- Separate bounded dependency-resolution retries from Android tests/lint/assembly, with no-test fixture coverage; retain actual test failures instead of rerunning assertions after repository throttling.
 
 - Hide closed and unknown ports from the Android port list: default to open plus filtered, with an open-only filter. Preserve all native observations, coverage counts and JSON export evidence.
 

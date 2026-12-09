@@ -7,6 +7,8 @@ unsigned="${1:?usage: release-signing-test.sh unsigned.apk debug.apk}"
 debug="${2:?usage: release-signing-test.sh unsigned.apk debug.apk}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 export PATH="$JAVA_HOME/bin:$PATH"
+# CI supplies a repository-relative path; native checks must survive their chdir.
+bash "$root/android/verify-release-apk.sh" "$unsigned"
 directory="$(mktemp -d)"
 trap 'rm -rf -- "$directory"' EXIT
 export GOMAP_ANDROID_KEYSTORE="$directory/fixture.p12"

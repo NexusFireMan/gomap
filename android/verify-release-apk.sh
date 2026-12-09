@@ -4,6 +4,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/android/release-config.sh"
 validate_android_release_config
 apk="${1:?usage: verify-release-apk.sh path/to/release.apk}"
+apk="$(cd -- "$(dirname -- "$apk")" && pwd)/$(basename -- "$apk")"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.10}"

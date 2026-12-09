@@ -12,6 +12,7 @@ if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
   exit 1
 fi
 bash "$root/android/build-aar.sh"
+bash "$root/android/prepare-build-dependencies.sh"
 "$root/android/gradlew" -p "$root/android" :app:testDebugUnitTest :app:lintDebug \
   :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
