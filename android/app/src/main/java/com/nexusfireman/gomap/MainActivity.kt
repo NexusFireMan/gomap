@@ -240,7 +240,7 @@ fun ScanScreen(scan: ScanViewModel, onStartScan: () -> Unit = scan::start) {
                                 enabled = !state.running, valueRange = 250f..5000f, steps = 18,
                                 modifier = Modifier.fillMaxWidth().testTag("connect-timeout").semantics { contentDescription = context.getString(R.string.timeout_label) })
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (BuildConfig.DEBUG) Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.dev_diagnostics), modifier = Modifier.weight(1f))
                             Switch(checked = state.diagnosticsEnabled, onCheckedChange = scan::setDiagnosticsEnabled,
                                 enabled = !state.running, modifier = Modifier.testTag("diagnostics-toggle").semantics { contentDescription = context.getString(R.string.dev_diagnostics) })

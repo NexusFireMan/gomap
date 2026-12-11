@@ -8,6 +8,14 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [2.7.0] - 2026-12-11
+
+### Added
+
 - Prepare minified Android production APK checks and tag-release packaging: separate production/development IDs, retained JNI entry points, validated version metadata, a disposable signing fixture, persistent-key fingerprint verification, public certificate and unified APK checksums. Missing signing configuration blocks publication; physical production-variant validation remains required.
 
 - Add local in-APK DEV diagnostics (debug default on, configurable): bounded five-second process CPU/memory/FD and device battery/thermal/screen-state sampling, frozen summaries and raw samples in explicit JSON export. Preserve nulls for unavailable metrics, separate collector failures from scan failures and finalize after cancellation/cleanup. Add deterministic sampling/unit/lifecycle/export/UI tests and a reproducible phone comparison guide; no extra permissions, telemetry uploads or app-exclusive energy claims.
@@ -33,11 +41,17 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Changed
 
+- Defer configured CONNECT retries until the initial pass finishes; bound isolated timeout verification to a shared 2048-attempt/10-second connection budget. Preserve original/later evidence, explicit retry/fixed/mobile/source controls, pacing and conservative states. Record the actual primary worker limit and permit bounded automatic worker growth for large, high-latency desktop scopes.
+
 - Extend `--mobile` field blocks to scan headers and final diagnostic/exposure/performance/coverage summaries. Render final text with a bounded write buffer instead of retaining another complete report; preserve explicit uncertainty, evidence, desktop presentation and machine-readable rows, and propagate flush errors.
 
 - Bound the UDP result channel by active workers and drain results during production, rather than buffering the whole requested port range; preserve sorted observations, uncertain states and duplicate-port handling.
 
 ### Fixed
+
+- Keep filtered/unknown states inconclusive unless a later connection or refusal supplies new evidence. Deterministic regressions cover retry ordering, cancellation, shared budgets and host overrides. No new live VPN/VM benchmark was performed for this release, at maintainer request; full-range network stability is not certified.
+
+- Keep Android DEV diagnostics controls exclusive to debug builds and reject enabling the collector in production; retain debug diagnostics and add build-variant policy tests.
 
 - Preserve quiet output when combined with compact Termux summaries, including streaming; cover the combined mobile/quiet modes during pre-release integration.
 - Resolve repository-relative APK paths before running native archive checks from the binding module; exercise that path in the disposable signing fixture.

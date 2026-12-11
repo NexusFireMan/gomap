@@ -79,7 +79,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 
 - [x] Prepare distinct minified production APK packaging, JNI retention checks, disposable signing regressions and tag-release APK/certificate/checksum integration without exposing signing credentials to dependency builds.
 - [x] Configure a persistent Android release key outside Git, pin its public certificate and protect the signing environment with tag restrictions and maintainer approval.
-- [ ] Keep an independently recoverable encrypted backup outside the development VM, and validate the actual minified/signed APK and update continuity on physical devices before distribution.
+- [x] Record maintainer-confirmed signing-key backup outside the VM and successful physical use of the persistently signed/minified production preview; keep DEV diagnostics unavailable in production.
+- [ ] Verify encrypted backup recovery, signed-update continuity and the wider physical Android permission/lifecycle/device matrix. The reported preview success does not establish those separate cases.
 
 - [x] Add bounded, local in-APK DEV diagnostic sampling and frozen JSON export for process CPU/PSS, optional RSS, FD counts, device battery/temperature/thermal and screen/idle state. Cover units, missing data, cap/cleanup, disabled collection, errors and cancellation with fixtures. Actual device measurements and energy attribution remain separate open work.
 

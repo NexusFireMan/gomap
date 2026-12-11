@@ -401,7 +401,23 @@ measurements. The configured timeout remains a floor; `--adaptive-timeout=false`
 uses it unchanged. A 45 ms RTT alone does not establish that a 500 ms deadline is
 insufficient: packet loss, congestion and target rate limits also matter.
 
-Defaults still use zero per-port retries. For authorized VPN comparisons, retain
+Desktop adaptive CONNECT defaults use zero configured per-port retries, plus a
+bounded late verification of isolated timeouts after the first pass. Verification
+requires at least 95% confirmed open/refused results, at most 5% timeouts and no
+more than 2048 candidate ports per host. Its extra connection budget is shared
+across the entire run: at most 2048 attempts and 10 seconds, with up to 32 workers.
+Adaptive verification deadlines have a 1500 ms floor, bounded by `--max-timeout`
+and the remaining budget. Already-connected service detection can finish after
+that connection budget. Broad silence is not automatically rescanned.
+
+Explicit `--retries 0` disables this automatic verification. Explicit retry
+counts, fixed timeouts, mobile/ghost profiles, UDP/SYN, source-IP controls and
+`--recover-timeouts` retain their separate policies. An automatic desktop worker
+pool may grow from 200 to 400 on scopes of at least 4096 ports when the first
+successful/refused dial takes at least 50 ms; explicit `--workers` and controlled
+profiles are never increased. This is a bounded heuristic, not a speed guarantee.
+
+For authorized VPN comparisons, retain
 the exact command, version and JSON coverage, and compare the same port scope
 and scan type. Try bounded settings such as `--timeout 1000 --retries 1` when
 responses are lost; retries can increase runtime and do not guarantee a response.
@@ -456,9 +472,9 @@ Validated TDS PRELOGIN replies report `TDS PRELOGIN` and, when nonzero, the serv
 Operational limits:
 - CONNECT completes one requested connection attempt before releasing the remaining workers; this avoids the initial parallel burst without adding probes. Banner reads do not block that release. A silent first port can add one attempt's wait before parallel scanning starts.
 - `--retries` applies to timeouts and transient connection errors, not explicit connection refusals or permission errors. Its default remains zero; bounded scans can still miss temporarily unavailable services.
-- Configured CONNECT retries use at most eight concurrent connections (never more than the worker count) and share `--rate` with initial attempts. A successful retry retains its connection for banner detection. Many filtered ports can still make retries expensive; inspect diagnostics before retrying a full range.
+- Configured CONNECT retries run in deferred rounds after the first pass, without blocking initial attempts behind retry slots. Isolated retry sets (at most 5% of scope) use at most 32 workers, never more than the configured pool; broader explicit retries retain that pool. All rounds share per-host/global pacing, retain successful connections for banner detection and honor fixed timeout settings. Many filtered ports can still make explicit retries expensive.
 - `--recover-timeouts` is a separate, opt-in CONNECT verification phase: eight extra connections and three seconds of accumulated recovery time shared across the entire run. Hosts with more than 32 timeouts are skipped. Verification honors stricter per-host/global pacing, uses at most 1500 ms per dial, preserves original evidence in JSON and updates final counters only from new observations. UDP, SYN and `-g` are rejected. Recovered opens are streamed once and retain low-confidence port hints without service probes; `-s` marks them as recovered/not fingerprinted. Defaults remain unchanged. See [selective recovery](docs/SELECTIVE_RECOVERY.md) for budgets, diagnostics and limitations.
-- JSON host entries include `connect_diagnostics` when CONNECT was used: attempted/refused/unresolved/recovered/filtered counts and per-port issues with attempts, last error, state, recovery status and the last attempt's actual timeout budget (`timeout_ms`). `configured_timeout_ms` is the scanner's base timeout; adaptive tuning can change an individual attempt's budget. These values are milliseconds, not port counts.
+- JSON host entries include `connect_diagnostics` when CONNECT was used: attempted/refused/unresolved/recovered/filtered counts and per-port issues with attempts, last error, state, recovery status and the last attempt's actual timeout budget (`timeout_ms`). `configured_timeout_ms` is the scanner's base timeout; adaptive tuning can change an individual attempt's budget. These values are milliseconds, not port counts. Optional `worker_limit` records the primary pool; `timeout_verification` preserves original timeout evidence, later replies, attempts, bounds and stop reason. Metrics record automatic-verification eligibility separately from explicit retry counts.
 - CONNECT refusals count as `closed`; exhausted timeouts are labeled `filtered` (inferred from silence, not proof of a firewall). Local resource, permission, unreachable and other inconclusive errors remain `unknown`. Packet loss or an unavailable host can also cause timeouts. `filtered_ports` is a subset of `unresolved_ports`, retained for compatibility and completeness checks; it never inflates confirmed-open counts. Text warnings use unambiguous counters such as `timeout_ports=14`, separately from `configured_timeout_ms` and `last_attempt_timeout_ms`. These diagnostics do not establish SYN/UDP completeness.
 - Inconclusive CONNECT scans show a warning and `indeterminate (observed: ...)` text exposure. JSONL/CSV keep one record per open port and report the warning on stderr; use JSON for per-port failure details. A finished scan with unresolved ports still exits successfully; callers requiring completeness must inspect `unresolved_ports`.
 - `--stream` emits each completed CONNECT open-port result in completion order, before other ports or hosts finish. Text uses one self-contained `host:port open ...` line plus final diagnostics/summary; JSONL keeps its existing record schema and writes no duplicate final records. Without this flag, the sorted table/report is unchanged. With service detection, a result is emitted after its bounded detection finishes, not immediately after the TCP connection succeeds. Discovery still precedes port scanning; a slow output consumer can slow reporting. UDP, SYN, JSON documents and CSV do not support this flag. `--out` directs streamed records to the selected file instead of stdout.
@@ -718,7 +734,7 @@ To investigate a silence-heavy result, compare a small, authorized port set with
 gomap -s -p 22,80,443 --timeout 1500 --workers 4 --rate 10 --global-rate 10 --retries 1 --adaptive-timeout=false 10.0.11.6
 ```
 
-This may recover losses but cannot distinguish a closed port hidden by a dropping firewall. `--retries` remains opt-in (default zero); no automatic extra scan or timeout/rate change is introduced by these display clarifications.
+This may recover losses but cannot distinguish a closed port hidden by a dropping firewall. Explicit `--retries` remains opt-in; the bounded default desktop verification described above only applies to isolated timeouts, never broad silence. These display clarifications alone do not reclassify any state.
 
 Timings distinguish preparation/orchestration, TCP host discovery, and the scan interval including inline service detection. With `--stream`, the scan interval also includes inline result writes and output backpressure. `metrics.timings.total_ms` ends before final report rendering and deferred cleanup; the legacy `duration_ms` remains the scan interval. Separate service-detection time is not measured because it overlaps port work. Rates use unrounded durations; timing fields are integer milliseconds. Requested option values of zero may mean automatic defaults; adaptive timing, network state, randomization and unrecorded source/header settings prevent exact replay. Metadata intentionally excludes raw argv, output paths, source-IP pools and raw response bytes.
 

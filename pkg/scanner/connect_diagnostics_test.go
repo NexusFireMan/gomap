@@ -69,7 +69,7 @@ func TestConnectDiagnosticsDistinguishRecoveryAndUnresolved(t *testing.T) {
 
 func TestConnectRetryConcurrencyIsBounded(t *testing.T) {
 	s := NewScanner("fixture.invalid", false)
-	s.NumWorkers = 32
+	s.NumWorkers = 8
 	s.Retries = 1
 	s.BackoffBase = time.Nanosecond
 	var mu sync.Mutex

@@ -26,6 +26,8 @@ type Scanner struct {
 	AttemptLimiter     *AttemptLimiter
 	Timeout            time.Duration
 	Retries            int
+	AutomaticRetries   bool
+	AutoWorkers        bool
 	AdaptiveTimeout    bool
 	BackoffBase        time.Duration
 	BackoffMax         time.Duration
@@ -43,11 +45,12 @@ type Scanner struct {
 	SNMPCredentials    *SNMPCredentials
 	// OnResult is called serially as CONNECT results finish, before the full scan returns.
 	// Set it before starting a scan; callbacks should return promptly.
-	OnResult       func(ScanResult)
-	RecoveryBudget *TimeoutRecoveryBudget
-	targetPrefix   netip.Prefix
-	probeContext   context.Context
-	probeDial      recoveryDialFunc
+	OnResult           func(ScanResult)
+	RecoveryBudget     *TimeoutRecoveryBudget
+	VerificationBudget *TimeoutRecoveryBudget
+	targetPrefix       netip.Prefix
+	probeContext       context.Context
+	probeDial          recoveryDialFunc
 
 	adaptiveMu       sync.Mutex
 	ewmaLatency      time.Duration
@@ -60,28 +63,29 @@ type Scanner struct {
 
 // ScanConfig contains runtime tuning controls for robust scans.
 type ScanConfig struct {
-	NumWorkers      int
-	Rate            int
-	AttemptLimiter  *AttemptLimiter
-	Timeout         time.Duration
-	Retries         int
-	AdaptiveTimeout bool
-	BackoffBase     time.Duration
-	MaxTimeout      time.Duration
-	RandomAgent     bool
-	RandomIP        bool
-	SourceIPs       []net.IP
-	TargetCIDR      string
-	DeepVersion     bool
-	Exhaustive      bool
-	CaptureUnknown  bool
-	EvidenceBytes   int
+	NumWorkers       int
+	Rate             int
+	AttemptLimiter   *AttemptLimiter
+	Timeout          time.Duration
+	Retries          int
+	AutomaticRetries bool
+	AutoWorkers      bool
+	AdaptiveTimeout  bool
+	BackoffBase      time.Duration
+	MaxTimeout       time.Duration
+	RandomAgent      bool
+	RandomIP         bool
+	SourceIPs        []net.IP
+	TargetCIDR       string
+	DeepVersion      bool
+	Exhaustive       bool
+	CaptureUnknown   bool
+	EvidenceBytes    int
 }
 
 // NewScanner creates a new Scanner instance
 func NewScanner(host string, ghostMode bool) *Scanner {
-	// Keep connect scans responsive without overwhelming small lab services;
-	// the retry semaphore bounds recovery bursts separately.
+	// Libraries retain explicit budgets; the CLI may enable adaptive scheduling.
 	numWorkers := 200
 	timeout := 500 * time.Millisecond
 
@@ -112,6 +116,8 @@ func NewScanner(host string, ghostMode bool) *Scanner {
 // Configure overrides scanner defaults with validated values.
 func (s *Scanner) Configure(cfg ScanConfig) {
 	s.AttemptLimiter = cfg.AttemptLimiter
+	s.AutomaticRetries = cfg.AutomaticRetries
+	s.AutoWorkers = cfg.AutoWorkers
 	if cfg.NumWorkers > 0 {
 		s.NumWorkers = cfg.NumWorkers
 	}
@@ -186,141 +192,7 @@ func (s *Scanner) ScanWithDiagnostics(ports []int, detectServices bool) ([]ScanR
 }
 
 func (s *Scanner) scanPortsReportWithDial(ports []int, detectServices bool, dial tcpDialFunc) ([]ScanResult, ConnectDiagnostics) {
-	ports = uniquePortsOrdered(ports)
-	diagnostics := ConnectDiagnostics{AttemptedPorts: len(ports), TimeoutMS: s.Timeout.Milliseconds()}
-	if len(ports) == 0 {
-		return nil, diagnostics
-	}
-	if s.GhostMode {
-		rand.Shuffle(len(ports), func(i, j int) {
-			ports[i], ports[j] = ports[j], ports[i]
-		})
-	}
-
-	workers := max(1, min(s.NumWorkers, len(ports)))
-	portsChan := make(chan int, workers)
-	type portOutcome struct {
-		result    ScanResult
-		lastError error
-		attempts  int
-		timeoutMS int64
-	}
-	resultsChan := make(chan portOutcome, workers)
-	retrySlots := make(chan struct{}, min(8, workers))
-	var rateLimiter <-chan time.Time
-	if s.Rate > 0 {
-		interval := time.Second / time.Duration(s.Rate)
-		if interval < time.Millisecond {
-			interval = time.Millisecond
-		}
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		rateLimiter = ticker.C
-	}
-	var wg sync.WaitGroup
-	firstDialDone := make(chan struct{})
-	var firstDial sync.Once
-	primingDial := func(address string, timeout time.Duration) (net.Conn, error) {
-		if s.RecoveryBudget != nil {
-			s.adaptiveMu.Lock()
-			s.lastConnectStart = time.Now()
-			s.adaptiveMu.Unlock()
-		}
-		started := time.Now()
-		conn, err := dial(address, timeout)
-		s.recordDialOutcome(err, time.Since(started))
-		firstDial.Do(func() { close(firstDialDone) })
-		return conn, err
-	}
-
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func(workerID int) {
-			defer wg.Done()
-			// Let one real dial resolve the initial network path before the parallel burst.
-			// Release on any outcome, before banner reads, including a filtered/closed first port.
-			if workerID != 0 {
-				<-firstDialDone
-			}
-			for port := range portsChan {
-				if s.GhostMode {
-					s.addJitter()
-				}
-				if rateLimiter != nil {
-					<-rateLimiter
-				}
-				var lastError error
-				attempts := 0
-				var timeoutMS int64
-				result := s.scanPortWithMeasuredDial(port, detectServices, func(address string, timeout time.Duration) (net.Conn, error) {
-					if attempts > 0 {
-						retrySlots <- struct{}{}
-						defer func() { <-retrySlots }()
-						if rateLimiter != nil {
-							<-rateLimiter
-						}
-						timeout = s.connectTimeout()
-					}
-					attempts++
-					timeoutMS = timeout.Milliseconds()
-					conn, err := primingDial(address, timeout)
-					if err != nil {
-						lastError = err
-					}
-					return conn, err
-				})
-				resultsChan <- portOutcome{result, lastError, attempts, timeoutMS}
-			}
-		}(i)
-	}
-
-	go func() {
-		for _, port := range ports {
-			portsChan <- port
-		}
-		close(portsChan)
-		wg.Wait()
-		close(resultsChan)
-	}()
-
-	var openPorts []ScanResult
-	for outcome := range resultsChan {
-		result := outcome.result
-		if result.IsOpen {
-			openPorts = append(openPorts, result)
-			if s.OnResult != nil {
-				s.OnResult(result)
-			}
-		}
-		if outcome.lastError == nil {
-			continue
-		}
-		kind := dialErrorKind(outcome.lastError)
-		if !result.IsOpen && kind == "refused" {
-			diagnostics.RefusedPorts++
-			continue
-		}
-		if result.IsOpen {
-			diagnostics.RecoveredPorts++
-		} else {
-			diagnostics.UnresolvedPorts++
-			if kind == "timeout" {
-				diagnostics.FilteredPorts++
-			}
-		}
-		diagnostics.Issues = append(diagnostics.Issues, ConnectionIssue{
-			Port: result.Port, Attempts: outcome.attempts, Kind: kind,
-			Error: outcome.lastError.Error(), Recovered: result.IsOpen,
-			State: connectionIssueState(kind, result.IsOpen), TimeoutMS: outcome.timeoutMS,
-		})
-	}
-
-	sort.Slice(openPorts, func(i, j int) bool {
-		return openPorts[i].Port < openPorts[j].Port
-	})
-
-	sort.Slice(diagnostics.Issues, func(i, j int) bool { return diagnostics.Issues[i].Port < diagnostics.Issues[j].Port })
-	return dedupeOpenResults(openPorts), diagnostics
+	return s.scanConnectRounds(ports, detectServices, dial)
 }
 
 // scanPortWithDial scans one port and preserves the successful connection for detection.
@@ -335,6 +207,10 @@ func (s *Scanner) scanPortWithDial(port int, detectServices bool, dial tcpDialFu
 
 // The supplied dial records network timing after any pacing or retry-slot wait.
 func (s *Scanner) scanPortWithMeasuredDial(port int, detectServices bool, dial tcpDialFunc) ScanResult {
+	return s.scanPortWithDialPolicy(port, detectServices, dial, s.Retries, true)
+}
+
+func (s *Scanner) scanPortWithDialPolicy(port int, detectServices bool, dial tcpDialFunc, retries int, paced bool) ScanResult {
 	address := net.JoinHostPort(s.Host, fmt.Sprintf("%d", port))
 	start := time.Now()
 
@@ -343,8 +219,10 @@ func (s *Scanner) scanPortWithMeasuredDial(port int, detectServices bool, dial t
 		err  error
 	)
 
-	for attempt := 0; attempt <= s.Retries; attempt++ {
-		s.AttemptLimiter.Wait()
+	for attempt := 0; attempt <= retries; attempt++ {
+		if paced {
+			s.AttemptLimiter.Wait()
+		}
 		conn, err = dial(address, s.connectTimeout())
 		if err == nil {
 			break
@@ -352,7 +230,7 @@ func (s *Scanner) scanPortWithMeasuredDial(port int, detectServices bool, dial t
 		if !isRetryableDialError(err) {
 			break
 		}
-		if attempt < s.Retries && !s.GhostMode {
+		if attempt < retries && !s.GhostMode {
 			time.Sleep(s.retryBackoff(attempt))
 		}
 	}

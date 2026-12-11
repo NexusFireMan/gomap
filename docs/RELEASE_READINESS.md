@@ -41,16 +41,41 @@ resolution, including HTTP 429; they were not test assertion failures. Dependenc
 preparation now retries separately with a cap, while actual test/build tasks
 are never wrapped in those retries. Preserve initial failures when assessing CI.
 
-No device is connected to this development VM. Physical native execution,
-permissions, screen-off lifecycle and update continuity for the actual minified,
-persistently signed candidate remain required. Independent encrypted key backup
-outside the VM also remains a maintainer task. Historical debug-device reports
-are not a production-variant sign-off.
+No device is connected to this development VM. The maintainer subsequently
+reported successful physical use of the minified, persistently signed production
+preview and confirmed a signing-key backup outside the VM. These reports do not
+independently verify encrypted backup recovery, signed-update continuity or every
+permission/screen-off/device-matrix case. Those remain separate follow-up checks.
 
 The separately recorded VPN experiment still leaves inconclusive ports with
 desktop defaults. Do not treat successful adjusted-profile runs, unit tests or
 APK packaging as closure of full-range CONNECT stability work. Raw lab reports,
 target identities, keystore contents and credentials are not part of this document.
+
+## December 11 Release Decision
+
+The v2.7.0 candidate adds bounded deferred CONNECT retry rounds and automatic
+isolated-timeout verification. It preserves first-pass evidence and only changes
+final states following actual later observations. Explicit retries (including
+zero), fixed timeouts, mobile/ghost and source-controlled modes retain their
+separate policies; full-range worker growth is bounded and reported in JSON.
+Tests cover mixed responses, exact accounting, duplicate inputs, streamed opens,
+cancellation, shared attempt/time budgets and per-host overrides without live
+targets. Local root `make ci` passes with 75.1% total statement coverage.
+
+Android's updated production preview passes 53 debug-host JVM tests, release
+lint, minification/assembly, manifest/native ABI/16 KB alignment checks and
+persistent-signature verification. DEV diagnostics cannot be activated in the
+release build. Host-side tests do not substitute for physical runtime testing.
+
+The previous VPN target and both local VM fixtures were unavailable during this
+attempt. The maintainer explicitly chose publication with deterministic tests
+and **without a new live VM/VPN regression**. This waives that publication gate,
+not the underlying uncertainty: no new throughput claim or general network
+stability sign-off is made. Historical lab failures and measurements above/below
+remain valid records of their own revisions, not tests of this candidate.
+Protected PR checks and artifact/signing checks must still pass before promotion
+and distribution; no branch protection or signing approval is bypassed.
 
 ## Two-VM Regression
 

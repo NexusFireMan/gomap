@@ -128,7 +128,10 @@ class ScanViewModel(
         it.copy(timeoutMs = value, authorized = it.authorized && value == it.timeoutMs)
     }
     fun setAuthorized(value: Boolean) = edit { it.copy(authorized = value) }
-    fun setDiagnosticsEnabled(value: Boolean) = edit { it.copy(diagnosticsEnabled = value, authorized = it.authorized && value == it.diagnosticsEnabled) }
+    fun setDiagnosticsEnabled(value: Boolean) = edit {
+        val enabled = BuildConfig.DEBUG && value && diagnosticsFactory != null
+        it.copy(diagnosticsEnabled = enabled, authorized = it.authorized && enabled == it.diagnosticsEnabled)
+    }
     fun setServices(value: Boolean) = edit { it.copy(services = value, authorized = it.authorized && value == it.services) }
     fun setDiscoveryOnly(value: Boolean) = edit { it.copy(discoveryOnly = value, authorized = it.authorized && value == it.discoveryOnly) }
     private fun edit(transform: (ScanState) -> ScanState) = synchronized(gate) {

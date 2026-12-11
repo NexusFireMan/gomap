@@ -11,6 +11,12 @@ import (
 	out "github.com/NexusFireMan/gomap/v2/pkg/output"
 )
 
+func automaticTCPVerification(opts CLIOptions) bool {
+	return !opts.RetriesSet && opts.Retries == 0 && opts.AdaptiveTimeout && !opts.Mobile &&
+		!opts.GhostFlag && !opts.UDPFlag && opts.ScanType == "connect" && !opts.RecoverTimeouts &&
+		!opts.RandomIP && opts.SourceInterface == "" && opts.SourceIPs == ""
+}
+
 // CLIOptions holds all parsed/validated CLI arguments.
 type CLIOptions struct {
 	Mobile          bool
@@ -40,6 +46,7 @@ type CLIOptions struct {
 	TimeoutMS       int
 	Workers         int
 	Retries         int
+	RetriesSet      bool
 	RecoverTimeouts bool
 	BackoffMS       int
 	MaxTimeoutMS    int
@@ -95,7 +102,7 @@ func ParseCLIOptions(args []string) (CLIOptions, error) {
 	fs.IntVar(&opts.MaxHosts, "max-hosts", 0, "maximum number of hosts to scan after discovery (0 = unlimited)")
 	fs.IntVar(&opts.TimeoutMS, "timeout", 0, "connection timeout per attempt in milliseconds (default: auto by mode)")
 	fs.IntVar(&opts.Workers, "workers", 0, "number of concurrent workers (default: auto by mode)")
-	fs.IntVar(&opts.Retries, "retries", 0, "retry attempts per port on timeout/transient connection error")
+	fs.IntVar(&opts.Retries, "retries", 0, "retry attempts per port (explicit 0 disables automatic TCP timeout verification)")
 	fs.BoolVar(&opts.RecoverTimeouts, "recover-timeouts", false, "bounded selective CONNECT timeout verification (shared run budget)")
 	fs.IntVar(&opts.BackoffMS, "backoff-ms", 25, "base backoff in milliseconds between retries")
 	fs.IntVar(&opts.MaxTimeoutMS, "max-timeout", 0, "maximum adaptive timeout in milliseconds (0 = automatic)")
@@ -124,6 +131,9 @@ func ParseCLIOptions(args []string) (CLIOptions, error) {
 		return opts, errUsage
 	}
 	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "retries" {
+			opts.RetriesSet = true
+		}
 		if f.Name == "global-rate" {
 			opts.GlobalRateSet = true
 		}
@@ -361,7 +371,7 @@ func printHelp(w *os.File) {
   --global-rate <N>          max connection/probe starts/second for the entire scan
   --timeout <ms>             dial timeout per attempt
   --host-config <path>       per-IP CONNECT/UDP settings in JSON
-  --retries <N>              retries per port on transient connection errors
+  --retries <N>              retries per port; explicit 0 disables automatic TCP verification
   --recover-timeouts         opt-in bounded CONNECT verification; shared 8-attempt/3s run budget
   --backoff-ms <ms>          exponential backoff base between retries
   --adaptive-timeout         dynamic timeout tuning (default: true)

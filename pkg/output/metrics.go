@@ -95,30 +95,31 @@ type BuildInfo struct {
 
 // ScanOptions is a whitelist: never serialize arbitrary argv, source pools or banners.
 type ScanOptions struct {
-	Mobile          bool   `json:"mobile,omitempty"`
-	RecoverTimeouts bool   `json:"recover_timeouts,omitempty"`
-	ScanType        string `json:"scan_type"`
-	UDP             bool   `json:"udp"`
-	Ports           string `json:"ports"`
-	TopPorts        int    `json:"top_ports"`
-	ExcludePorts    string `json:"exclude_ports"`
-	NoDiscovery     bool   `json:"no_discovery"`
-	MaxHosts        int    `json:"max_hosts"`
-	ServiceDetect   bool   `json:"service_detection"`
-	DeepVersion     bool   `json:"deep_version"`
-	Exhaustive      bool   `json:"exhaustive"`
-	GhostMode       bool   `json:"low_noise"`
-	Workers         int    `json:"workers"`
-	TimeoutMS       int    `json:"timeout_ms"`
-	Retries         int    `json:"retries"`
-	AdaptiveTimeout bool   `json:"adaptive_timeout"`
-	MaxTimeoutMS    int    `json:"max_timeout_ms"`
-	BackoffMS       int    `json:"backoff_ms"`
-	Rate            int    `json:"rate"`
-	GlobalRate      int    `json:"global_rate"`
-	CaptureUnknown  bool   `json:"capture_unknown"`
-	EvidenceBytes   int    `json:"evidence_bytes"`
-	Stream          bool   `json:"stream"`
+	AutomaticRetries bool   `json:"automatic_timeout_verification,omitempty"`
+	Mobile           bool   `json:"mobile,omitempty"`
+	RecoverTimeouts  bool   `json:"recover_timeouts,omitempty"`
+	ScanType         string `json:"scan_type"`
+	UDP              bool   `json:"udp"`
+	Ports            string `json:"ports"`
+	TopPorts         int    `json:"top_ports"`
+	ExcludePorts     string `json:"exclude_ports"`
+	NoDiscovery      bool   `json:"no_discovery"`
+	MaxHosts         int    `json:"max_hosts"`
+	ServiceDetect    bool   `json:"service_detection"`
+	DeepVersion      bool   `json:"deep_version"`
+	Exhaustive       bool   `json:"exhaustive"`
+	GhostMode        bool   `json:"low_noise"`
+	Workers          int    `json:"workers"`
+	TimeoutMS        int    `json:"timeout_ms"`
+	Retries          int    `json:"retries"`
+	AdaptiveTimeout  bool   `json:"adaptive_timeout"`
+	MaxTimeoutMS     int    `json:"max_timeout_ms"`
+	BackoffMS        int    `json:"backoff_ms"`
+	Rate             int    `json:"rate"`
+	GlobalRate       int    `json:"global_rate"`
+	CaptureUnknown   bool   `json:"capture_unknown"`
+	EvidenceBytes    int    `json:"evidence_bytes"`
+	Stream           bool   `json:"stream"`
 }
 
 type PhaseTimings struct {
@@ -138,10 +139,11 @@ type HostMetrics struct {
 
 // HostSettings records initial configured values, not every adaptive deadline.
 type HostSettings struct {
-	TimeoutMS       int64 `json:"timeout_ms"`
-	MaxTimeoutMS    int64 `json:"max_timeout_ms"`
-	Retries         int   `json:"retries"`
-	AdaptiveTimeout bool  `json:"adaptive_timeout"`
+	AutomaticRetries bool  `json:"automatic_timeout_verification"`
+	TimeoutMS        int64 `json:"timeout_ms"`
+	MaxTimeoutMS     int64 `json:"max_timeout_ms"`
+	Retries          int   `json:"retries"`
+	AdaptiveTimeout  bool  `json:"adaptive_timeout"`
 }
 
 type ScanMetrics struct {

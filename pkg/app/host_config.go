@@ -140,6 +140,7 @@ func applyHostOverride(req ScanRequest, o hostOverride) ScanRequest {
 	}
 	if o.retries != nil {
 		req.Retries = *o.retries
+		req.AutomaticRetries = false
 	}
 	if o.adaptiveTimeout != nil {
 		req.AdaptiveTimeout = *o.adaptiveTimeout

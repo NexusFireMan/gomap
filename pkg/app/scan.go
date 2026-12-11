@@ -17,43 +17,44 @@ import (
 
 // ScanRequest contains normalized scan options coming from CLI.
 type ScanRequest struct {
-	Mobile          bool
-	GlobalRateSet   bool // Preserve explicit unlimited zero instead of applying the mobile default.
-	Build           output.BuildInfo
-	Target          string
-	PortsFlag       string
-	ScanType        string
-	UDP             bool
-	ExcludePorts    string
-	TopPorts        int
-	Rate            int
-	GlobalRate      int
-	MaxHosts        int
-	ServiceDetect   bool
-	DeepVersion     bool
-	Exhaustive      bool
-	GhostMode       bool
-	NoDiscovery     bool
-	Format          string
-	OutputPath      string
-	TimeoutMS       int
-	Workers         int
-	Retries         int
-	RecoverTimeouts bool
-	BackoffMS       int
-	MaxTimeoutMS    int
-	AdaptiveTimeout bool
-	Details         bool
-	Stream          bool
-	Quiet           bool
-	RandomAgent     bool
-	RandomIP        bool
-	SourceInterface string
-	SourceIPs       string
-	HostConfig      string
-	CaptureUnknown  bool
-	EvidenceBytes   int
-	SNMPConfig      string
+	Mobile           bool
+	GlobalRateSet    bool // Preserve explicit unlimited zero instead of applying the mobile default.
+	Build            output.BuildInfo
+	Target           string
+	PortsFlag        string
+	ScanType         string
+	UDP              bool
+	ExcludePorts     string
+	TopPorts         int
+	Rate             int
+	GlobalRate       int
+	MaxHosts         int
+	ServiceDetect    bool
+	DeepVersion      bool
+	Exhaustive       bool
+	GhostMode        bool
+	NoDiscovery      bool
+	Format           string
+	OutputPath       string
+	TimeoutMS        int
+	Workers          int
+	Retries          int
+	AutomaticRetries bool
+	RecoverTimeouts  bool
+	BackoffMS        int
+	MaxTimeoutMS     int
+	AdaptiveTimeout  bool
+	Details          bool
+	Stream           bool
+	Quiet            bool
+	RandomAgent      bool
+	RandomIP         bool
+	SourceInterface  string
+	SourceIPs        string
+	HostConfig       string
+	CaptureUnknown   bool
+	EvidenceBytes    int
+	SNMPConfig       string
 }
 
 // ExecuteScan runs the complete scan workflow: target expansion, host discovery, scan, and rendering.
@@ -80,6 +81,8 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	if req.ScanType == "" {
 		req.ScanType = "connect"
 	}
+	req.AutomaticRetries = req.AutomaticRetries && req.AdaptiveTimeout && !req.Mobile && !req.GhostMode && !req.UDP &&
+		req.ScanType == "connect" && !req.RecoverTimeouts && !req.RandomIP && req.SourceInterface == "" && req.SourceIPs == ""
 	if req.RecoverTimeouts && (req.UDP || req.ScanType != "connect" || req.GhostMode) {
 		return errors.New("--recover-timeouts requires CONNECT and cannot combine with UDP, SYN or -g")
 	}
@@ -349,6 +352,10 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	scanStart := time.Now()
 	var streamErr error
 	var recoveryBudget *scanner.TimeoutRecoveryBudget
+	var verificationBudget *scanner.TimeoutRecoveryBudget
+	if req.AutomaticRetries {
+		verificationBudget = scanner.NewAutomaticVerificationBudget()
+	}
 	if req.RecoverTimeouts {
 		recoveryBudget = scanner.NewTimeoutRecoveryBudget()
 	}
@@ -358,6 +365,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		engineUsed := req.ScanType
 		s := scanner.NewScanner(targetIP, req.GhostMode)
 		s.RecoveryBudget = recoveryBudget
+		s.VerificationBudget = verificationBudget
 		hostReq := req
 		if len(hostConfig) > 0 {
 			if addr, err := netip.ParseAddr(targetIP); err == nil {
@@ -370,22 +378,24 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			cidrForHeaders = req.Target
 		}
 		s.Configure(scanner.ScanConfig{
-			NumWorkers:      req.Workers,
-			Timeout:         time.Duration(hostReq.TimeoutMS) * time.Millisecond,
-			Retries:         hostReq.Retries,
-			Rate:            req.Rate,
-			AttemptLimiter:  limiter,
-			AdaptiveTimeout: hostReq.AdaptiveTimeout,
-			BackoffBase:     time.Duration(req.BackoffMS) * time.Millisecond,
-			MaxTimeout:      time.Duration(hostReq.MaxTimeoutMS) * time.Millisecond,
-			RandomAgent:     req.RandomAgent,
-			RandomIP:        req.RandomIP,
-			SourceIPs:       sourceIPs,
-			TargetCIDR:      cidrForHeaders,
-			DeepVersion:     req.DeepVersion,
-			Exhaustive:      req.Exhaustive,
-			CaptureUnknown:  req.CaptureUnknown,
-			EvidenceBytes:   req.EvidenceBytes,
+			AutoWorkers:      req.Workers == 0 && !req.Mobile && !req.GhostMode && !req.UDP && !req.RandomIP && req.SourceInterface == "" && req.SourceIPs == "" && req.ScanType == "connect",
+			AutomaticRetries: hostReq.AutomaticRetries,
+			NumWorkers:       req.Workers,
+			Timeout:          time.Duration(hostReq.TimeoutMS) * time.Millisecond,
+			Retries:          hostReq.Retries,
+			Rate:             req.Rate,
+			AttemptLimiter:   limiter,
+			AdaptiveTimeout:  hostReq.AdaptiveTimeout,
+			BackoffBase:      time.Duration(req.BackoffMS) * time.Millisecond,
+			MaxTimeout:       time.Duration(hostReq.MaxTimeoutMS) * time.Millisecond,
+			RandomAgent:      req.RandomAgent,
+			RandomIP:         req.RandomIP,
+			SourceIPs:        sourceIPs,
+			TargetCIDR:       cidrForHeaders,
+			DeepVersion:      req.DeepVersion,
+			Exhaustive:       req.Exhaustive,
+			CaptureUnknown:   req.CaptureUnknown,
+			EvidenceBytes:    req.EvidenceBytes,
 		})
 		if req.Stream {
 			s.OnResult = func(result scanner.ScanResult) {
@@ -437,7 +447,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		metrics.Coverage.Add(coverage)
 		metrics.Hosts = append(metrics.Hosts, output.HostMetrics{
 			Host: targetIP, Engine: engineUsed, ScanAndServicesMS: time.Since(hostStart).Milliseconds(), Coverage: coverage,
-			Settings: &output.HostSettings{TimeoutMS: s.Timeout.Milliseconds(), Retries: s.Retries, MaxTimeoutMS: s.MaxAdaptiveTimeout.Milliseconds(), AdaptiveTimeout: s.AdaptiveTimeout},
+			Settings: &output.HostSettings{AutomaticRetries: s.AutomaticRetries && s.AdaptiveTimeout && !s.GhostMode, TimeoutMS: s.Timeout.Milliseconds(), Retries: s.Retries, MaxTimeoutMS: s.MaxAdaptiveTimeout.Milliseconds(), AdaptiveTimeout: s.AdaptiveTimeout},
 		})
 		if streamErr != nil {
 			return fmt.Errorf("failed to write streaming output: %w", streamErr)
@@ -602,6 +612,9 @@ func connectWarnings(targets []string, diagnostics map[string]scanner.ConnectDia
 	var report strings.Builder
 	for _, host := range targets {
 		diag := diagnostics[host]
+		if v := diag.Verification; v != nil {
+			fmt.Fprintf(&report, "TCP timeout verification on %s: attempts=%d, open=%d, refused=%d, unresolved=%d, workers=%d, elapsed_ms=%d, stop=%s; connection budget_ms=%d.\n", host, v.Attempts, v.Opened, v.Refused, v.Unresolved, v.Workers, v.ElapsedMS, v.Stop, v.BudgetMS)
+		}
 		if r := diag.Recovery; r != nil {
 			fmt.Fprintf(&report, "TCP timeout recovery on %s: attempts=%d, open=%d, refused=%d, elapsed_ms=%d, stop=%s; shared run budget: 8 attempts / 3000 ms.\n", host, r.Attempts, r.Opened, r.Refused, r.ElapsedMS, r.Stop)
 		}
