@@ -93,7 +93,7 @@ GOMAP_RUN_RELEASE_LAB_TESTS=1 GOMAP_LAB_REVISION=$(git rev-parse HEAD) \
   go test ./pkg/app -run '^TestReleaseLabRegression$' -count=1 -timeout=15m -v
 ```
 
-Use `GOTOOLCHAIN=go1.26.10` when the host's default toolchain differs from the
+Use `GOTOOLCHAIN=go1.26.12` when the host's default toolchain differs from the
 repository pin. The timeout bounds the test process; it is not the per-port
 timeout. Allow the previous scan to finish before starting another.
 
@@ -130,7 +130,7 @@ This short timeout is a local-lab profile, not a VPN recommendation.
 
 ```bash
 GOMAP_RUN_CONNECT_VARIANCE_TESTS=1 GOMAP_LAB_REVISION=$(git rev-parse HEAD) \
-  GOTOOLCHAIN=go1.26.10 go test ./pkg/scanner \
+  GOTOOLCHAIN=go1.26.12 go test ./pkg/scanner \
   -run '^TestConnectVarianceLab$' -count=1 -timeout=4m -v
 ```
 

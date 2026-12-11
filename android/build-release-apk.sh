@@ -6,7 +6,7 @@ source "$root/android/release-config.sh"
 validate_android_release_config
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.10}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.12}"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 # Do not supply signing credentials to Gradle or dependency-build subprocesses.

@@ -14,6 +14,10 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ## [2.7.0] - 2026-12-11
 
+Security baseline: Go 1.26.12 and `golang.org/x/net v0.64.0` replace the
+preceding compiler/dependency pins after pre-release vulnerability analysis.
+Historical validation records retain the versions they actually used.
+
 ### Added
 
 - Prepare minified Android production APK checks and tag-release packaging: separate production/development IDs, retained JNI entry points, validated version metadata, a disposable signing fixture, persistent-key fingerprint verification, public certificate and unified APK checksums. Missing signing configuration blocks publication; physical production-variant validation remains required.

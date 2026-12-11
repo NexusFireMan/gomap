@@ -299,7 +299,7 @@ secret-free. No service-detection parity with the CLI is implied.
 ## Build And Install
 
 Use the repository Go toolchain, JDK 21 and these pinned development tools.
-Build scripts default `GOTOOLCHAIN` to `go1.26.10` unless explicitly overridden:
+Build scripts default `GOTOOLCHAIN` to `go1.26.12` unless explicitly overridden:
 
 | Component | Version |
 | --- | --- |
