@@ -271,6 +271,13 @@ func TestHTTPAndTLSFragmentedResponseCollection(t *testing.T) {
 					t.Fatal("TLS metadata lost or invented")
 				}
 				service, version := parseHTTP(banner)
+				hint := httpRedirectHint(banner)
+				if mode == "headers" && !strings.Contains(hint, "HTTP 302 -> "+destination.URL+"/never-fetch") {
+					t.Fatalf("fragmented redirect lost: %q", hint)
+				}
+				if mode != "headers" && hint != "" {
+					t.Fatalf("invalid redirect hint: %q", hint)
+				}
 				if mode == "headers" && (service != "http" || version != "fixture/1.2") {
 					t.Fatalf("fragmented headers lost: service=%q version=%q", service, version)
 				}

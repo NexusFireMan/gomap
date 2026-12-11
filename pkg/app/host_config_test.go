@@ -87,6 +87,19 @@ func TestInvalidHostConfigPreservesOutputBeforeScanning(t *testing.T) {
 	}
 }
 
+func TestHostRetryOverrideDisablesAutomaticVerification(t *testing.T) {
+	base := ScanRequest{AutomaticRetries: true, AdaptiveTimeout: true}
+	for _, retries := range []int{0, 1} {
+		got := applyHostOverride(base, hostOverride{retries: &retries})
+		if got.AutomaticRetries || got.Retries != retries || !base.AutomaticRetries {
+			t.Fatalf("host retry override was not isolated: %+v / %+v", got, base)
+		}
+	}
+	if got := applyHostOverride(base, hostOverride{}); !got.AutomaticRetries {
+		t.Fatal("an absent override disabled automatic verification")
+	}
+}
+
 func FuzzHostConfigParser(f *testing.F) {
 	f.Add([]byte(`{"192.0.2.1":{"timeout_ms":200,"retries":0}}`))
 	f.Add([]byte(`{}`))

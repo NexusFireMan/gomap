@@ -17,42 +17,44 @@ import (
 
 // ScanRequest contains normalized scan options coming from CLI.
 type ScanRequest struct {
-	Mobile          bool
-	GlobalRateSet   bool // Preserve explicit unlimited zero instead of applying the mobile default.
-	Build           output.BuildInfo
-	Target          string
-	PortsFlag       string
-	ScanType        string
-	UDP             bool
-	ExcludePorts    string
-	TopPorts        int
-	Rate            int
-	GlobalRate      int
-	MaxHosts        int
-	ServiceDetect   bool
-	DeepVersion     bool
-	Exhaustive      bool
-	GhostMode       bool
-	NoDiscovery     bool
-	Format          string
-	OutputPath      string
-	TimeoutMS       int
-	Workers         int
-	Retries         int
-	RecoverTimeouts bool
-	BackoffMS       int
-	MaxTimeoutMS    int
-	AdaptiveTimeout bool
-	Details         bool
-	Stream          bool
-	RandomAgent     bool
-	RandomIP        bool
-	SourceInterface string
-	SourceIPs       string
-	HostConfig      string
-	CaptureUnknown  bool
-	EvidenceBytes   int
-	SNMPConfig      string
+	Mobile           bool
+	GlobalRateSet    bool // Preserve explicit unlimited zero instead of applying the mobile default.
+	Build            output.BuildInfo
+	Target           string
+	PortsFlag        string
+	ScanType         string
+	UDP              bool
+	ExcludePorts     string
+	TopPorts         int
+	Rate             int
+	GlobalRate       int
+	MaxHosts         int
+	ServiceDetect    bool
+	DeepVersion      bool
+	Exhaustive       bool
+	GhostMode        bool
+	NoDiscovery      bool
+	Format           string
+	OutputPath       string
+	TimeoutMS        int
+	Workers          int
+	Retries          int
+	AutomaticRetries bool
+	RecoverTimeouts  bool
+	BackoffMS        int
+	MaxTimeoutMS     int
+	AdaptiveTimeout  bool
+	Details          bool
+	Stream           bool
+	Quiet            bool
+	RandomAgent      bool
+	RandomIP         bool
+	SourceInterface  string
+	SourceIPs        string
+	HostConfig       string
+	CaptureUnknown   bool
+	EvidenceBytes    int
+	SNMPConfig       string
 }
 
 // ExecuteScan runs the complete scan workflow: target expansion, host discovery, scan, and rendering.
@@ -75,9 +77,12 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	}
 	limiter := scanner.NewAttemptLimiter(req.GlobalRate)
 	machineOutput := req.Format != "text"
+	progressOutput := !machineOutput && !req.Quiet
 	if req.ScanType == "" {
 		req.ScanType = "connect"
 	}
+	req.AutomaticRetries = req.AutomaticRetries && req.AdaptiveTimeout && !req.Mobile && !req.GhostMode && !req.UDP &&
+		req.ScanType == "connect" && !req.RecoverTimeouts && !req.RandomIP && req.SourceInterface == "" && req.SourceIPs == ""
 	if req.RecoverTimeouts && (req.UDP || req.ScanType != "connect" || req.GhostMode) {
 		return errors.New("--recover-timeouts requires CONNECT and cannot combine with UDP, SYN or -g")
 	}
@@ -197,7 +202,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		}
 	}
 	if req.RandomIP && req.SourceInterface == "" && !machineOutput {
-		fmt.Printf("%s\n", output.StatusWarn("--random-ip without --source-interface changes HTTP headers only; TCP source addresses remain unchanged."))
+		fmt.Fprintln(os.Stderr, output.StatusWarn("--random-ip without --source-interface changes HTTP headers only; TCP source addresses remain unchanged."))
 	}
 	var sourceIPs []net.IP
 	if req.SourceInterface != "" {
@@ -209,12 +214,12 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			defer func() {
 				if cleanupErr := managed.Close(); cleanupErr != nil {
 					resultErr = errors.Join(resultErr, cleanupErr)
-				} else if !machineOutput && managed.AddedCount() > 0 {
+				} else if progressOutput && managed.AddedCount() > 0 {
 					fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source IP cleanup complete: %d temporary address(es) removed from %s.", managed.AddedCount(), req.SourceInterface)))
 				}
 			}()
 			sourceIPs = managed.IPs()
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source interface %s: %d managed IP(s) active; %d added for this scan.", req.SourceInterface, len(sourceIPs), managed.AddedCount())))
 			}
 		} else {
@@ -222,7 +227,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			if err != nil {
 				return err
 			}
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Source interface %s: %d assigned IP(s) available for socket binding.", req.SourceInterface, len(sourceIPs))))
 			}
 		}
@@ -231,11 +236,11 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		}
 	}
 	if req.UDP && !req.NoDiscovery && scanner.IsCIDR(req.Target) && len(targets) > 1 && !machineOutput {
-		fmt.Printf("%s\n", output.StatusWarn("UDP CIDR scans still use TCP host discovery. Use -nd to scan every host when UDP-only targets are expected."))
+		fmt.Fprintln(os.Stderr, output.StatusWarn("UDP CIDR scans still use TCP host discovery. Use -nd to scan every host when UDP-only targets are expected."))
 	}
 
 	if !req.NoDiscovery && scanner.IsCIDR(req.Target) && len(targets) > 1 {
-		if !machineOutput {
+		if progressOutput {
 			fmt.Printf("%s\n", output.Info(fmt.Sprintf("🔍 Discovering active hosts in %s...", output.Host(req.Target))))
 		}
 		discoveryOpts := scanner.DiscoveryOptions{
@@ -252,7 +257,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				NumWorkers: 12,
 				SourceIPs:  sourceIPs,
 			}
-			if !machineOutput {
+			if progressOutput {
 				fmt.Printf("%s\n", output.StatusWarn("Ghost discovery profile active: low-noise probes on 443,80,22. Use -nd to skip discovery completely."))
 			}
 		}
@@ -289,25 +294,39 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				}
 				return nil
 			}
+			if req.Quiet {
+				_, err := fmt.Fprintln(os.Stderr, output.StatusWarn("No active hosts found in the specified range."))
+				return err
+			}
 			if _, err := fmt.Fprintf(destWriter, "%s\n", output.StatusWarn("No active hosts found in the specified range.")); err != nil {
 				return err
 			}
 			return output.WriteScanMetrics(destWriter, metrics)
 		}
 
-		if !machineOutput {
+		if progressOutput {
 			fmt.Printf("%s\n\n", output.Success(fmt.Sprintf("✓ Found %s active hosts, starting port scan...", output.Count(len(targets)))))
 		}
 	}
 	if req.MaxHosts > 0 && len(targets) > req.MaxHosts {
 		if !machineOutput {
-			fmt.Printf("%s\n", output.StatusWarn(fmt.Sprintf("Limiting scan to first %d host(s) due to --max-hosts.", req.MaxHosts)))
+			fmt.Fprintln(os.Stderr, output.StatusWarn(fmt.Sprintf("Limiting scan to first %d host(s) due to --max-hosts.", req.MaxHosts)))
 		}
 		targets = targets[:req.MaxHosts]
 	}
 
-	if !machineOutput {
-		if len(targets) == 1 {
+	if progressOutput {
+		if req.Mobile {
+			profile := "mobile"
+			if req.GhostMode {
+				profile = "mobile + low-noise"
+			}
+			if err := output.WriteMobileBlock(os.Stdout, "Scanning",
+				[2]string{"target", req.Target}, [2]string{"hosts", fmt.Sprint(len(targets))},
+				[2]string{"ports per host", fmt.Sprint(len(portsToScan))}, [2]string{"engine", scanLabel}, [2]string{"profile", profile}); err != nil {
+				return err
+			}
+		} else if len(targets) == 1 {
 			if req.GhostMode {
 				fmt.Printf("%s\n\n", output.Info(fmt.Sprintf("🎯 Scanning %s (%s ports, %s scan) - %s (low-noise)", output.Host(targets[0]), output.Count(len(portsToScan)), output.Highlight(scanLabel), output.Warning("Ghost mode"))))
 			} else {
@@ -333,6 +352,10 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	scanStart := time.Now()
 	var streamErr error
 	var recoveryBudget *scanner.TimeoutRecoveryBudget
+	var verificationBudget *scanner.TimeoutRecoveryBudget
+	if req.AutomaticRetries {
+		verificationBudget = scanner.NewAutomaticVerificationBudget()
+	}
 	if req.RecoverTimeouts {
 		recoveryBudget = scanner.NewTimeoutRecoveryBudget()
 	}
@@ -342,6 +365,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		engineUsed := req.ScanType
 		s := scanner.NewScanner(targetIP, req.GhostMode)
 		s.RecoveryBudget = recoveryBudget
+		s.VerificationBudget = verificationBudget
 		hostReq := req
 		if len(hostConfig) > 0 {
 			if addr, err := netip.ParseAddr(targetIP); err == nil {
@@ -354,22 +378,24 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			cidrForHeaders = req.Target
 		}
 		s.Configure(scanner.ScanConfig{
-			NumWorkers:      req.Workers,
-			Timeout:         time.Duration(hostReq.TimeoutMS) * time.Millisecond,
-			Retries:         hostReq.Retries,
-			Rate:            req.Rate,
-			AttemptLimiter:  limiter,
-			AdaptiveTimeout: hostReq.AdaptiveTimeout,
-			BackoffBase:     time.Duration(req.BackoffMS) * time.Millisecond,
-			MaxTimeout:      time.Duration(hostReq.MaxTimeoutMS) * time.Millisecond,
-			RandomAgent:     req.RandomAgent,
-			RandomIP:        req.RandomIP,
-			SourceIPs:       sourceIPs,
-			TargetCIDR:      cidrForHeaders,
-			DeepVersion:     req.DeepVersion,
-			Exhaustive:      req.Exhaustive,
-			CaptureUnknown:  req.CaptureUnknown,
-			EvidenceBytes:   req.EvidenceBytes,
+			AutoWorkers:      req.Workers == 0 && !req.Mobile && !req.GhostMode && !req.UDP && !req.RandomIP && req.SourceInterface == "" && req.SourceIPs == "" && req.ScanType == "connect",
+			AutomaticRetries: hostReq.AutomaticRetries,
+			NumWorkers:       req.Workers,
+			Timeout:          time.Duration(hostReq.TimeoutMS) * time.Millisecond,
+			Retries:          hostReq.Retries,
+			Rate:             req.Rate,
+			AttemptLimiter:   limiter,
+			AdaptiveTimeout:  hostReq.AdaptiveTimeout,
+			BackoffBase:      time.Duration(req.BackoffMS) * time.Millisecond,
+			MaxTimeout:       time.Duration(hostReq.MaxTimeoutMS) * time.Millisecond,
+			RandomAgent:      req.RandomAgent,
+			RandomIP:         req.RandomIP,
+			SourceIPs:        sourceIPs,
+			TargetCIDR:       cidrForHeaders,
+			DeepVersion:      req.DeepVersion,
+			Exhaustive:       req.Exhaustive,
+			CaptureUnknown:   req.CaptureUnknown,
+			EvidenceBytes:    req.EvidenceBytes,
 		})
 		if req.Stream {
 			s.OnResult = func(result scanner.ScanResult) {
@@ -397,7 +423,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 			if synErr != nil {
 				engineUsed = "connect (syn fallback)"
 				if !machineOutput {
-					fmt.Printf("%s\n", output.StatusWarn(fmt.Sprintf("SYN scan unavailable on %s (%v). Falling back to connect scan.", targetIP, synErr)))
+					fmt.Fprintln(os.Stderr, output.StatusWarn(fmt.Sprintf("SYN scan unavailable on %s (%v). Falling back to connect scan.", targetIP, synErr)))
 				}
 				var diag scanner.ConnectDiagnostics
 				openResults, diag = s.ScanWithDiagnostics(portsToScan, req.ServiceDetect)
@@ -421,7 +447,7 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		metrics.Coverage.Add(coverage)
 		metrics.Hosts = append(metrics.Hosts, output.HostMetrics{
 			Host: targetIP, Engine: engineUsed, ScanAndServicesMS: time.Since(hostStart).Milliseconds(), Coverage: coverage,
-			Settings: &output.HostSettings{TimeoutMS: s.Timeout.Milliseconds(), Retries: s.Retries, MaxTimeoutMS: s.MaxAdaptiveTimeout.Milliseconds(), AdaptiveTimeout: s.AdaptiveTimeout},
+			Settings: &output.HostSettings{AutomaticRetries: s.AutomaticRetries && s.AdaptiveTimeout && !s.GhostMode, TimeoutMS: s.Timeout.Milliseconds(), Retries: s.Retries, MaxTimeoutMS: s.MaxAdaptiveTimeout.Milliseconds(), AdaptiveTimeout: s.AdaptiveTimeout},
 		})
 		if streamErr != nil {
 			return fmt.Errorf("failed to write streaming output: %w", streamErr)
@@ -431,7 +457,11 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 	metrics.SetTimings(time.Since(runStart), discoveryDuration, scanDuration)
 
 	if machineOutput {
-		if warnings := connectWarnings(targets, connectDiagnostics); warnings != "" {
+		if req.Mobile {
+			if err := writeMobileConnectWarnings(os.Stderr, targets, connectDiagnostics); err != nil {
+				return fmt.Errorf("failed to write connection diagnostics: %w", err)
+			}
+		} else if warnings := connectWarnings(targets, connectDiagnostics); warnings != "" {
 			if _, err := fmt.Fprint(os.Stderr, warnings); err != nil {
 				return fmt.Errorf("failed to write connection diagnostics: %w", err)
 			}
@@ -463,6 +493,9 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 		return nil
 	}
 
+	if req.Mobile && !req.Quiet {
+		return writeMobileTextReport(destWriter, formatter, req.Stream, targets, allResults, connectDiagnostics, metrics, scanDuration)
+	}
 	var textReport bytes.Buffer
 	totalOpen := 0
 	for _, targetIP := range targets {
@@ -478,6 +511,15 @@ func ExecuteScan(req ScanRequest) (resultErr error) {
 				return err
 			}
 		}
+	}
+	if req.Quiet {
+		if warnings := connectWarnings(targets, connectDiagnostics); warnings != "" {
+			if _, err := fmt.Fprint(os.Stderr, warnings); err != nil {
+				return err
+			}
+		}
+		_, err := destWriter.Write(textReport.Bytes())
+		return err
 	}
 	textReport.WriteString(connectWarnings(targets, connectDiagnostics))
 	textReport.WriteString(hostSummaries(targets, allResults, connectDiagnostics))
@@ -521,20 +563,13 @@ func hostSummaries(targets []string, allResults map[string][]scanner.ScanResult,
 	fmt.Fprintf(&report, "\n%s\n", output.Bold("Host Exposure Summary"))
 	for _, host := range targets {
 		results := allResults[host]
-		open := scanner.CountOpen(results)
-		critical := criticalServices(results)
-		exposure := exposureLevel(open, len(critical))
-		if len(diagnostics) > 0 && diagnostics[0][host].UnresolvedPorts > 0 {
-			exposure = "indeterminate (observed: " + exposure + ")"
-		}
-		for _, result := range results {
-			if result.EffectiveState() == "open|filtered" || result.EffectiveState() == "unknown" {
-				if !strings.HasPrefix(exposure, "indeterminate") {
-					exposure = "indeterminate (observed: " + exposure + ")"
-				}
-				break
+		var diag *scanner.ConnectDiagnostics
+		if len(diagnostics) > 0 {
+			if d, ok := diagnostics[0][host]; ok {
+				diag = &d
 			}
 		}
+		open, critical, exposure := hostExposure(results, diag)
 
 		criticalStr := "none"
 		if len(critical) > 0 {
@@ -556,43 +591,43 @@ func hostSummaries(targets []string, allResults map[string][]scanner.ScanResult,
 	return report.String()
 }
 
+func hostExposure(results []scanner.ScanResult, diag *scanner.ConnectDiagnostics) (int, []string, string) {
+	open := scanner.CountOpen(results)
+	critical := criticalServices(results)
+	exposure := exposureLevel(open, len(critical))
+	uncertain := diag != nil && diag.UnresolvedPorts > 0
+	for _, result := range results {
+		if result.EffectiveState() == "open|filtered" || result.EffectiveState() == "unknown" {
+			uncertain = true
+			break
+		}
+	}
+	if uncertain {
+		exposure = "indeterminate (observed: " + exposure + ")"
+	}
+	return open, critical, exposure
+}
+
 func connectWarnings(targets []string, diagnostics map[string]scanner.ConnectDiagnostics) string {
 	var report strings.Builder
 	for _, host := range targets {
 		diag := diagnostics[host]
+		if v := diag.Verification; v != nil {
+			fmt.Fprintf(&report, "TCP timeout verification on %s: attempts=%d, open=%d, refused=%d, unresolved=%d, workers=%d, elapsed_ms=%d, stop=%s; connection budget_ms=%d.\n", host, v.Attempts, v.Opened, v.Refused, v.Unresolved, v.Workers, v.ElapsedMS, v.Stop, v.BudgetMS)
+		}
 		if r := diag.Recovery; r != nil {
 			fmt.Fprintf(&report, "TCP timeout recovery on %s: attempts=%d, open=%d, refused=%d, elapsed_ms=%d, stop=%s; shared run budget: 8 attempts / 3000 ms.\n", host, r.Attempts, r.Opened, r.Refused, r.ElapsedMS, r.Stop)
 		}
 		if diag.UnresolvedPorts == 0 {
 			continue
 		}
-		counts := make(map[string]int)
-		for _, issue := range diag.Issues {
-			if !issue.Recovered {
-				counts[issue.Kind]++
-			}
-		}
-		var kinds []string
-		for kind := range counts {
-			kinds = append(kinds, kind)
-		}
-		sort.Strings(kinds)
+		counts, minTimeout, maxTimeout := connectionIssueDetails(diag)
 		var parts []string
-		for _, kind := range kinds {
-			parts = append(parts, fmt.Sprintf("%s_ports=%d", kind, counts[kind]))
+		for _, count := range counts {
+			parts = append(parts, fmt.Sprintf("%s_ports=%d", count.kind, count.count))
 		}
 		fmt.Fprintf(&report, "TCP discovery inconclusive on %s: %d unresolved ports (%s); these are not confirmed closed.\n", host, diag.UnresolvedPorts, strings.Join(parts, ", "))
 		fmt.Fprintf(&report, "TCP states on %s: closed=%d (connection refused), filtered=%d (inferred from timeout), unknown=%d; configured_timeout_ms=%d", host, diag.RefusedPorts, diag.FilteredPorts, diag.UnresolvedPorts-diag.FilteredPorts, diag.TimeoutMS)
-		var minTimeout, maxTimeout int64
-		for _, issue := range diag.Issues {
-			if issue.Recovered || issue.TimeoutMS <= 0 {
-				continue
-			}
-			if minTimeout == 0 || issue.TimeoutMS < minTimeout {
-				minTimeout = issue.TimeoutMS
-			}
-			maxTimeout = max(maxTimeout, issue.TimeoutMS)
-		}
 		if minTimeout > 0 {
 			fmt.Fprintf(&report, "; last_attempt_timeout_ms=%d..%d", minTimeout, maxTimeout)
 		}

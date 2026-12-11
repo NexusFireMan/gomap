@@ -13,6 +13,79 @@ network coverage. No release version/tag is assigned by running these tests.
 - Review `CHANGELOG.md` Unreleased entries, compatibility notes and remaining limitations. Leave historical released sections unchanged.
 - Promote only through a reviewed `dev` to `main` merge-commit PR, then explicitly select a semantic version and publish its tag as described in [release workflow](RELEASE_WORKFLOW.md). Do not publish from the validation branch.
 
+## December 9 Integration Check
+
+The temporary pre-release branch combines Android, compact Termux reports and
+CLI timing/quiet-output changes without updating protected `dev` or `main`.
+`make ci` passes on the combined tree with 74.7% statement coverage. A combined
+`--quiet --mobile` regression covers both table and streaming results; compact
+summaries must not bypass quiet mode. The APK host suite has 51 passing JVM tests.
+
+Production packaging uses a separate application ID, minification with retained
+Go JNI classes, minimum API 31, target API 37 and ARM64/x86_64 libraries. The
+build scripts check metadata and 16 KB ZIP/ELF alignment. Signing fixtures use
+disposable keys; the persistent production identity is pinned separately in
+`android/release-certificate.sha256`. The signing environment is restricted to
+`v*` tags and requires maintainer approval, with administrator bypass disabled.
+Key creation/configuration does not publish an APK or assign a release tag.
+
+An offline Linux-amd64 GoReleaser snapshot (publication disabled) also validates
+the archive/package path and unified checksums for the signed Android preview
+and public certificate. This narrowed packaging smoke does not establish the
+complete Darwin/Windows/ARM64 release matrix. The preview uses version
+`0.0.0-rc.1`, code 1, so a later normal release with the same signing identity
+and a higher workflow-run version code can update it.
+
+Initial clean-runner Android CI attempts failed during Maven dependency
+resolution, including HTTP 429; they were not test assertion failures. Dependency
+preparation now retries separately with a cap, while actual test/build tasks
+are never wrapped in those retries. Preserve initial failures when assessing CI.
+
+No device is connected to this development VM. The maintainer subsequently
+reported successful physical use of the minified, persistently signed production
+preview and confirmed a signing-key backup outside the VM. These reports do not
+independently verify encrypted backup recovery, signed-update continuity or every
+permission/screen-off/device-matrix case. Those remain separate follow-up checks.
+
+The separately recorded VPN experiment still leaves inconclusive ports with
+desktop defaults. Do not treat successful adjusted-profile runs, unit tests or
+APK packaging as closure of full-range CONNECT stability work. Raw lab reports,
+target identities, keystore contents and credentials are not part of this document.
+
+## December 11 Release Decision
+
+The v2.7.0 candidate adds bounded deferred CONNECT retry rounds and automatic
+isolated-timeout verification. It preserves first-pass evidence and only changes
+final states following actual later observations. Explicit retries (including
+zero), fixed timeouts, mobile/ghost and source-controlled modes retain their
+separate policies; full-range worker growth is bounded and reported in JSON.
+Tests cover mixed responses, exact accounting, duplicate inputs, streamed opens,
+cancellation, shared attempt/time budgets and per-host overrides without live
+targets. Local root `make ci` passes with 75.1% total statement coverage.
+
+Android's updated production preview passes 53 debug-host JVM tests, release
+lint, minification/assembly, manifest/native ABI/16 KB alignment checks and
+persistent-signature verification. DEV diagnostics cannot be activated in the
+release build. Host-side tests do not substitute for physical runtime testing.
+
+The previous VPN target and both local VM fixtures were unavailable during this
+attempt. The maintainer explicitly chose publication with deterministic tests
+and **without a new live VM/VPN regression**. This waives that publication gate,
+not the underlying uncertainty: no new throughput claim or general network
+stability sign-off is made. Historical lab failures and measurements above/below
+remain valid records of their own revisions, not tests of this candidate.
+Protected PR checks and artifact/signing checks must still pass before promotion
+and distribution; no branch protection or signing approval is bypassed.
+
+Pre-release `govulncheck` v1.7.0 found reachable standard-library advisories on
+Go 1.26.10. The final candidate requires Go 1.26.12 and x/net v0.64.0 (including
+the Android module), with matching Docker/build-script pins. A fresh analysis of
+both modules reports zero reachable and zero imported-package vulnerabilities.
+It retains module-only [GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038), whose
+affected decoding path is not imported/called by this build; the database lists
+a Go 1.27.5 fix. This is a point-in-time reachability result, not an advisory-free
+standard library or a general security guarantee.
+
 ## Two-VM Regression
 
 The opt-in test defaults to the authorized lab fixtures `10.0.11.6` (Windows)
@@ -29,7 +102,7 @@ GOMAP_RUN_RELEASE_LAB_TESTS=1 GOMAP_LAB_REVISION=$(git rev-parse HEAD) \
   go test ./pkg/app -run '^TestReleaseLabRegression$' -count=1 -timeout=15m -v
 ```
 
-Use `GOTOOLCHAIN=go1.26.10` when the host's default toolchain differs from the
+Use `GOTOOLCHAIN=go1.26.12` when the host's default toolchain differs from the
 repository pin. The timeout bounds the test process; it is not the per-port
 timeout. Allow the previous scan to finish before starting another.
 
@@ -66,7 +139,7 @@ This short timeout is a local-lab profile, not a VPN recommendation.
 
 ```bash
 GOMAP_RUN_CONNECT_VARIANCE_TESTS=1 GOMAP_LAB_REVISION=$(git rev-parse HEAD) \
-  GOTOOLCHAIN=go1.26.10 go test ./pkg/scanner \
+  GOTOOLCHAIN=go1.26.12 go test ./pkg/scanner \
   -run '^TestConnectVarianceLab$' -count=1 -timeout=4m -v
 ```
 
