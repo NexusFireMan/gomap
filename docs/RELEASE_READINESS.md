@@ -77,6 +77,15 @@ remain valid records of their own revisions, not tests of this candidate.
 Protected PR checks and artifact/signing checks must still pass before promotion
 and distribution; no branch protection or signing approval is bypassed.
 
+Pre-release `govulncheck` v1.7.0 found reachable standard-library advisories on
+Go 1.26.10. The final candidate requires Go 1.26.12 and x/net v0.64.0 (including
+the Android module), with matching Docker/build-script pins. A fresh analysis of
+both modules reports zero reachable and zero imported-package vulnerabilities.
+It retains module-only [GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038), whose
+affected decoding path is not imported/called by this build; the database lists
+a Go 1.27.5 fix. This is a point-in-time reachability result, not an advisory-free
+standard library or a general security guarantee.
+
 ## Two-VM Regression
 
 The opt-in test defaults to the authorized lab fixtures `10.0.11.6` (Windows)
