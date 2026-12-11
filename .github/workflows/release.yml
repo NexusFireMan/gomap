@@ -6,12 +6,93 @@ on:
       - "v*.*.*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release commit belongs to main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+
+  android:
+    needs: verify-main
+    uses: ./.github/workflows/android.yml
+    with:
+      release-version: ${{ github.ref_name }}
+      version-code: ${{ fromJSON(github.run_number) }}
+
+  sign-android:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: android/bindings/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Ensure pinned signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "build-tools;36.0.0"
+      - uses: actions/download-artifact@v4
+        with:
+          name: gomap-android-release-unsigned
+          path: android/build/unsigned
+      - name: Verify native release artifact before exposing signing credentials
+        env:
+          GOMAP_ANDROID_VERSION: ${{ github.ref_name }}
+          GOMAP_ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: bash android/verify-release-apk.sh android/build/unsigned/app-release-unsigned.apk
+      - name: Sign only with the configured persistent release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GOMAP_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GOMAP_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GOMAP_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOMAP_ANDROID_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          GOMAP_ANDROID_VERSION: ${{ github.ref_name }}
+          GOMAP_ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ANDROID_KEYSTORE_BASE64:?Configure the Android release keystore first}"
+          test "$GOMAP_ANDROID_CERT_SHA256" = "$(cat android/release-certificate.sha256)"
+          export GOMAP_ANDROID_KEYSTORE="$RUNNER_TEMP/gomap-release.jks"
+          trap 'rm -f -- "$GOMAP_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GOMAP_ANDROID_KEYSTORE"
+          unset ANDROID_KEYSTORE_BASE64
+          bash android/sign-release-apk.sh android/build/unsigned/app-release-unsigned.apk android/build/release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gomap-android-release-signed
+          path: |
+            android/build/release-assets/*.apk
+            android/build/release-assets/android-signing-certificate.pem
+          if-no-files-found: error
+          retention-days: 7
+
   goreleaser:
+    needs: sign-android
     name: Goreleaser
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,6 +109,18 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gomap-android-release-signed
+          path: android/build/release-assets
+
+      - name: Require APK and public certificate before publishing
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test -s "android/build/release-assets/gomap_${RELEASE_TAG#v}_android.apk"
+          test -s android/build/release-assets/android-signing-certificate.pem
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6

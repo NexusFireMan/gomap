@@ -17,9 +17,11 @@ type ConnectionIssue struct {
 }
 
 type ConnectDiagnostics struct {
-	Recovery       *TimeoutRecoveryDiagnostics `json:"timeout_recovery,omitempty"`
-	AttemptedPorts int                         `json:"attempted_ports"`
-	RefusedPorts   int                         `json:"refused_ports"`
+	Verification   *TimeoutVerificationDiagnostics `json:"timeout_verification,omitempty"`
+	WorkerLimit    int                             `json:"worker_limit,omitempty"`
+	Recovery       *TimeoutRecoveryDiagnostics     `json:"timeout_recovery,omitempty"`
+	AttemptedPorts int                             `json:"attempted_ports"`
+	RefusedPorts   int                             `json:"refused_ports"`
 	// UnresolvedPorts includes FilteredPorts for compatibility and completeness checks.
 	UnresolvedPorts int               `json:"unresolved_ports"`
 	RecoveredPorts  int               `json:"recovered_ports"`

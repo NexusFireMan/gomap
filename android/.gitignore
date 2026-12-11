@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+generated/
+local.properties
+*.aar
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.hprof
