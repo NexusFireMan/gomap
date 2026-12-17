@@ -12,7 +12,7 @@ scanners are required. IP/application UDP fragments are covered separately in
 | --- | --- |
 | DNS/TCP and MySQL | Every byte split, one-byte/partial reads, final bytes alongside EOF, truncation/timeouts, frame-size limits and unconsumed next-frame data |
 | ONC RPC record marking | Multi-fragment reconstruction, 64-fragment/4096-byte limits, zero-size continuations, cumulative overflow and malformed/truncated records |
-| SMB | Bounded session frames and dialect negotiation over loopback; malformed session headers, failed status, partial frames and next-frame boundaries |
+| SMB | Bounded session frames and dialect negotiation over loopback; malformed session headers, failed status, partial frames, GUID/signing evidence, TCP/139 session acceptance/rejection/retarget refusal and next-frame boundaries |
 | AJP | CPING/CPONG only; fragmented replies, wrong magic/length/type, final EOF and rejection of invalid headers before body reads |
 | DCE/RPC | Split/padded bind acknowledgments, accepted/rejected contexts, secondary-address suppression, truncation/deadline errors and next-frame preservation |
 | JRMP | Split stream negotiation and PingAck, endpoint-length limits, incomplete/error replies, final EOF and exact bounded request bytes; no remote calls/deserialization |
@@ -23,7 +23,7 @@ scanners are required. IP/application UDP fragments are covered separately in
 | LDAP/LDAPS | Complete definite-BER frames, non-minimal length forms up to four length octets, matching request IDs, BindResponse results/optional fields, malformed primitives, request echoes, size/count limits and a loopback TLS exchange |
 | TDS 7.x PRELOGIN | Complete server reply packets, bounded multi-packet assembly, EOM/sequence/SPID checks, option-table framing/ranges, reflected request rejection, invalid values, fixed deadlines and loopback exchanges; validated sender-version/encryption disclosures without vendor/OS or active TLS claims |
 | RESP2 INFO | Simple/error/integer/bulk/array framing, nulls, binary bulk bodies, byte/depth/node/element caps, complete version fields, request-before-response and incomplete/ambiguous payload rejection |
-| IRC registration | Complete classic IRC lines, initial NOTICE plus later numerics, registration/error termination, matching version/evidence lines, line/count caps and incomplete trailing-line suppression |
+| IRC registration | Complete classic IRC lines, NOTICE plus explicit 002/004/351 product numerics, matching version/evidence/server names, bounded PING/PONG, registration/error termination, line/count caps and incomplete trailing-line suppression |
 | Generic write-first | Numeric multiline, SMTP EHLO, POP3 dot termination, tagged IMAP CAPABILITY, HTTP length/chunk/close framing and RTSP/SIP headers/bodies; fixed deadlines, short-write failures and buffered next-message preservation |
 | Runtime confidence | Truncated SSH/mail/FTP and HTTP-like disclosures, malformed RESP/control bytes, complete earlier disclosures and opt-in raw evidence without manufacturing a version |
 | TCP DNS version disclosure | Exact frame boundary; successful, non-truncated response; fixed ID and question/answer name/type/class correlation; one TXT value; malformed, ambiguous and control-containing replies rejected; no automatic BIND attribution |
@@ -39,8 +39,8 @@ High confidence never means that all variants or malformed inputs are certified.
 | Route | Supported Observation And Confidence | Not Established |
 | --- | --- | --- |
 | MySQL initial packet | Complete bounded packet and declared version field; generic ERR rejection medium, absent/invalid greeting low | Full SQL session, authenticated vendor/build; control-containing version text rejected |
-| SMB native | High for validated offered SMB2/3 dialect, matching zero message/session IDs and bounded security buffer | Highest supported dialect, Windows/Samba identity, authentication or signing enforcement |
-| SMB text / TCP139 | Text mentions medium; unanswered NetBIOS session/port hint low | Native SMB negotiation or server OS |
+| SMB native (TCP445 or accepted TCP139 session) | High for validated offered SMB2/3 dialect, matching zero message/session IDs and bounded security buffer; GUID and signing policy are unauthenticated server declarations | Highest supported dialect, Windows/Samba implementation, authenticated identity or signing enforcement |
+| SMB text / unanswered TCP139 | Text mentions medium; unanswered/rejected NetBIOS session hint low | Native SMB negotiation or server OS |
 | ONC RPC / NFS / mountd / lock manager / status / ACL | High for correlated accepted NULL program/version reply with no procedure-result body | Daemon build, exports, OS or working non-NULL operations |
 | DCE/RPC | High for validated bind acknowledgment; accepted/rejected interface context retained | Windows identity; rejected context does not establish interface support |
 | JRMP / AJP | High for acknowledged transport ping / CPONG | JVM, Tomcat or application version; no remote calls/deserialization |
@@ -142,8 +142,8 @@ overlap each other or the option table. The existing request is unchanged; no
 login, TLS negotiation or SQL statement follows. Option payloads are not
 promoted to product-version or server-identity claims.
 
-Existing INFO and IRC registration requests now precede response reads; their
-payloads, number of probes and configured timeouts are unchanged. RESP2 values
+Existing INFO and IRC registration requests precede response reads; their
+initial payloads, number of connections and configured timeouts are unchanged. RESP2 values
 use a 64 KiB wire-byte cap, eight nested levels, 64 array entries and 128 total
 nodes. Complete INFO bulk bodies, including versions after the first line, are
 parsed without treating embedded data as a separate greeting. Raw unframed
@@ -151,9 +151,15 @@ Redis text is not sufficient runtime product evidence. Default reports expose
 only the selected version, not the full INFO body.
 
 IRC collection stops at MYINFO/ISUPPORT, a registration error or ERROR, with
-512 bytes per classic line, 32 lines and 4096 total bytes. It sends no PONG,
-VERSION, WHO, authentication or other follow-up command. A blocked registration
-can still time out; only already complete disclosures may then be used.
+512 bytes per classic line, 32 lines and 4096 total bytes. It answers at most
+two complete, printable single-parameter PING messages with PONG on the same
+connection and fixed deadline. It sends no VERSION, WHO, authentication or JOIN.
+Known product/version tokens come from supported 002/004/351 replies, with the
+legacy Unreal NOTICE/short-004 path retained. Unknown products remain generic;
+the matching line and safe server prefix supply evidence and hostname metadata.
+These are not authenticated identities. A blocked registration can still time
+out; only already complete disclosures may then be used. TLS-only IRC and
+general-purpose IRC clients remain outside this exchange.
 
 Generic write-first collection recognizes the response framing used by existing
 probes: numeric multiline replies, EHLO replies, POP3 CAPA's terminal dot, IMAP's
@@ -186,6 +192,8 @@ go test ./pkg/scanner -run '^$' -fuzz '^FuzzTDSPreloginFraming$' -fuzztime=15s -
 go test -race ./pkg/scanner -run 'Test(TextTransactions|RESP|Transaction|CloseDelimited|WriteFirstText|GenericProbeKeeps|ObservedBanner|RedisBulk|IRCAndRESP)' -count=20
 go test ./pkg/scanner -run '^$' -fuzz '^FuzzTextTransactionFragmentation$' -fuzztime=15s -parallel=2
 go test ./pkg/scanner -run '^$' -fuzz '^FuzzObservedBannerConfidence$' -fuzztime=15s -parallel=2
+go test -race ./pkg/scanner -run 'Test(SMBNetBIOS|SMBNegotiationIdentity|IRCProduct|IRCPing|NetBIOSIdentity)' -count=20
+go test ./pkg/scanner -run '^$' -fuzz '^FuzzServiceIdentityParsers$' -fuzztime=15s -parallel=2
 ```
 
 The fuzz targets compare complete/fragmented reader outcomes, input ownership,

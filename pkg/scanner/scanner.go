@@ -512,6 +512,11 @@ func (s *Scanner) addJitter() {
 func (s *Scanner) grabBanner(conn net.Conn, port int, result *ScanResult) {
 	var banner string
 	defer func() {
+		if result.ServiceName == "irc" && banner != "" {
+			if text, incomplete := observedBannerText(banner); !incomplete {
+				result.Hostname = ircDisclosedHostname(text)
+			}
+		}
 		result.HTTPRedirect = httpRedirectHint(banner)
 		if result.HTTPRedirect != "" {
 			result.Evidence = httpBannerEvidence(banner)
@@ -583,6 +588,9 @@ func (s *Scanner) grabBanner(conn net.Conn, port int, result *ScanResult) {
 			result.Confidence = confidence
 			result.Evidence = evidence
 			result.Hostname = hostnameFromEvidence(evidence)
+			if service == "irc" {
+				result.Hostname = ircDisclosedHostname(evidence)
+			}
 			result.DetectionPath = path
 			return
 		}
@@ -664,7 +672,8 @@ func (s *Scanner) grabBanner(conn net.Conn, port int, result *ScanResult) {
 
 	// Special handling for SMB/NetBIOS session service.
 	if banner == "" && (port == 139 || port == 445) && !s.GhostMode {
-		smbInfo, method := s.detectSMBVersion(port)
+		observation := s.detectSMBObservation(port)
+		smbInfo, method := observation.version, observation.method
 		if smbInfo != "" {
 			result.ServiceName = s.PortManager.GetServiceName(port, "")
 			if result.ServiceName == "" {
@@ -676,7 +685,7 @@ func (s *Scanner) grabBanner(conn net.Conn, port int, result *ScanResult) {
 			if method != "raw smb negotiate" {
 				result.Confidence = "low"
 			} else {
-				result.Evidence = "SMB NEGOTIATE response; selected " + smbInfo + "; product/OS not established"
+				result.Evidence = observation.evidence
 			}
 			result.DetectionPath = "smb-specialized"
 			return
@@ -1964,20 +1973,6 @@ func (s *Scanner) detectWSManHTTP(port int) (string, string) {
 	return probeWSManHTTP(conn, s.buildHTTPRequest("OPTIONS", "/wsman"), timeout)
 }
 
-// detectSMBVersion attempts to detect SMB version through multiple methods
-func (s *Scanner) detectSMBVersion(port int) (string, string) {
-	if port == 139 {
-		return "NetBIOS session service (unconfirmed)", "port map on tcp/139; no SMB session established"
-	}
-	address := net.JoinHostPort(s.Host, fmt.Sprintf("%d", port))
-
-	if rawSMB := s.attemptRawSMBDetection(address); rawSMB != "" {
-		return rawSMB, "raw smb negotiate"
-	}
-
-	return "SMB service", "SMB negotiate attempted; no dialect returned"
-}
-
 func shouldUseTLSForHTTP(port int) bool {
 	switch port {
 	case 3920, 443, 4848, 5986, 6443, 7443, 8181, 8443, 9443:
@@ -1989,27 +1984,7 @@ func shouldUseTLSForHTTP(port int) bool {
 
 // attemptRawSMBDetection tries to detect SMB by reading raw response
 func (s *Scanner) attemptRawSMBDetection(address string) string {
-	conn, err := s.dialTCP(address, s.Timeout)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = conn.Close() }()
-
-	if err := conn.SetDeadline(time.Now().Add(s.Timeout)); err != nil {
-		return ""
-	}
-	request := buildSMBNegotiate()
-	if n, err := conn.Write(request); err != nil || n != len(request) {
-		return ""
-	}
-	frame, err := readSMBMessage(conn)
-	if err != nil {
-		return ""
-	}
-	if len(frame) < 8 || string(frame[4:8]) != "\xfeSMB" {
-		return "" // This request offers SMB2/3 only, not legacy SMB1.
-	}
-	return s.analyzeSMBResponse(frame[4:])
+	return s.probeSMBObservation(address, false).version
 }
 
 func buildSMBNegotiate() []byte {

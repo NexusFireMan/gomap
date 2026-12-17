@@ -8,7 +8,14 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Report nonzero SMB server GUIDs and advertised signing policy from validated native negotiations; attempt one bounded NetBIOS session on TCP/139 without following retargets or starting authentication.
+- Expose safe, unambiguous computer/group names from correlated UDP/137 NBSTAT replies only in deep mode, including computer hostname metadata. Keep default/controlled modes private and omit statistics/MAC data in all modes.
+- Recognize explicit IRC product/version numerics for UnrealIRCd, InspIRCd, ratbox, Charybdis, Solanum, ngIRCd, hybrid and ircu; retain matching evidence/server names and answer at most two registration PINGs on the existing connection/deadline.
+- Add deterministic identity, malformed/truncated response, fragmented SMB/session, IRC PING/PONG and disclosure-policy regressions with a bounded identity-parser fuzz target; no live targets required.
+
 ### Changed
+
+- Clarify that SMB GUID/signing policy, NBSTAT names and IRC disclosures are unverified server declarations, not authenticated identities, OS attribution or security-enforcement tests.
 
 ### Fixed
 

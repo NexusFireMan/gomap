@@ -53,6 +53,10 @@ func numericReplyEnd(line []byte, code string) bool {
 }
 
 func readTextTransaction(r *bufio.Reader, payload string) (string, error) {
+	return readTextTransactionWithIRCReply(r, payload, nil)
+}
+
+func readTextTransactionWithIRCReply(r *bufio.Reader, payload string, reply func(string) error) (string, error) {
 	limit := textTransactionLimit
 	if payload == "INFO\r\n" || strings.HasPrefix(payload, "GET ") || strings.HasPrefix(payload, "HEAD ") {
 		limit = respTransactionLimit
@@ -73,6 +77,7 @@ func readTextTransaction(r *bufio.Reader, payload string) (string, error) {
 		lineLimit = 512
 	}
 	var multiline string
+	pingReplies := 0
 	for lines := 0; lines < 32; lines++ {
 		line, err := t.line(lineLimit)
 		if err != nil {
@@ -86,6 +91,16 @@ func readTextTransaction(r *bufio.Reader, payload string) (string, error) {
 		if irc {
 			if !validIRCLine(text) {
 				return string(t.data), errTextTransaction
+			}
+			if ircCommand(text) == "PING" && reply != nil {
+				_, command, params := ircMessageFields(text)
+				if command != "PING" || len(params) != 1 || params[0] == "" || pingReplies == 2 {
+					return string(t.data), errTextTransaction
+				}
+				pingReplies++
+				if err := reply("PONG :" + params[0] + "\r\n"); err != nil {
+					return string(t.data), err
+				}
 			}
 			if ircRegistrationEnd(text) {
 				return string(t.data), nil
@@ -245,6 +260,16 @@ func exchangeTextTransaction(conn net.Conn, payload string, timeout time.Duratio
 	if n, err := io.WriteString(conn, payload); err != nil || n != len(payload) {
 		return ""
 	}
-	response, _ := readTextTransaction(bufio.NewReaderSize(conn, 512), payload)
+	var reply func(string) error
+	if strings.HasPrefix(payload, "NICK ") {
+		reply = func(message string) error {
+			n, err := io.WriteString(conn, message)
+			if err == nil && n != len(message) {
+				return io.ErrShortWrite
+			}
+			return err
+		}
+	}
+	response, _ := readTextTransactionWithIRCReply(bufio.NewReaderSize(conn, 512), payload, reply)
 	return response
 }
