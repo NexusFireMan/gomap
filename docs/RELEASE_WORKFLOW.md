@@ -302,3 +302,37 @@ gpgv --keyring /usr/share/keyrings/gomap-archive-keyring.gpg InRelease
 Use authorized lab systems for installation checks.
 
 The signature check assumes the trusted repository keyring was installed first. `InRelease` is signed metadata, not a public key. The self-updater requires a downloaded, matching checksum before extracting a release binary; a failure can trigger the documented `go install` fallback.
+
+### CLI Updater Validation
+
+The release updater selects the exact
+`gomap_<version>_<os>_<arch>.tar.gz` filename (`.zip` on Windows), rejecting
+duplicate matching assets/checksum manifests. The target SHA-256 manifest entry
+must be well-formed and unique; it is checked before extraction. A checksum
+downloaded from the same release is an integrity check, not an independent
+publisher signature or protection against a compromised release account.
+
+Extraction accepts one nonempty regular `gomap`/`gomap.exe` file, including a
+safe nested path. It rejects unsafe binary paths, symlinks, duplicate binary
+entries and more than 1024 archive entries. The binary limit is 128 MiB; the
+expanded TAR stream limit is 256 MiB. TAR extraction drains through the gzip
+footer, and ZIP extraction verifies the selected binary's CRC. Unrelated ZIP
+members are not extracted or decompressed. These limits are not a compressed
+HTTP download limit or validation of every unrelated ZIP member's contents.
+
+The candidate is written to a private, randomly named sibling file and only
+renamed to the extraction destination after validation and a successful close.
+Errors remove the temporary candidate and preserve the previous destination.
+This does not certify crash durability or privileged installation behavior.
+
+Offline fixtures exercise these checks without network access, actual updates,
+sudo, or execution of downloaded binaries:
+
+```bash
+go test -race ./cmd/gomap -run '^TestUpdate' -count=10
+make ci
+```
+
+The existing fallback policy is unchanged. Git/Go-install updates, network
+downloads, privileged replacement and installation diagnosis/removal still
+need their own end-to-end coverage; these fixtures do not certify those paths.

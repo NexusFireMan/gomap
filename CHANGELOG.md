@@ -8,9 +8,15 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add offline release-updater regressions for exact platform asset selection, SHA-256 verification, TAR/ZIP extraction, malformed/truncated archives, size/count limits and atomic replacement failures. Fixtures preserve existing destinations and verify temporary-file cleanup without updating the real installation.
+
 ### Changed
 
+- Bound updater extraction to 1024 entries, a 128 MiB binary and 256 MiB expanded TAR stream. Validate into a private sibling file before replacing the extraction destination; no downloaded binary is executed by these tests.
+
 ### Fixed
+
+- Match release archives to the exact tag/platform filename instead of substrings; reject ambiguous assets and malformed/duplicate target checksums. Validate the gzip footer and ZIP binary CRC, reject empty/non-regular/duplicate binary entries and unsafe binary paths, and retain the prior extraction destination on validation failure.
 
 ## [2.7.0] - 2026-12-11
 
