@@ -259,7 +259,8 @@ On UDP/137, `-u -Dv` (also implied by `-De`) replaces the generic probe with
 one read-only, unicast wildcard NBSTAT query. Responses must match its fresh
 transaction ID, name, type and class before identification. There are no
 broadcasts, redirects or automatic retries; default/`-g` scans are unchanged.
-Names and MAC addresses are not disclosed. A timeout stays `open|filtered`,
+Deep mode may expose safe, unambiguous computer/group names as unverified
+server declarations; statistics and MAC addresses are not disclosed. A timeout stays `open|filtered`,
 not a confirmed closed port. See [UDP validation](docs/UDP_VALIDATION.md).
 
 ```bash
@@ -317,8 +318,8 @@ $ gomap -s --details -p 21,22,80,139,445 10.0.11.6
 PORT    STATE  SERVICE         VERSION                              LAT(ms) CONF     EVIDENCE
 21      open   ftp             InFreight FTP v1.1                   73      high     protocol banner
 22      open   ssh             SSH-2.0 - OpenSSH 8.2p1 Ubuntu       80      high     protocol banner
-139     open   netbios-ssn     SMB 2.1-3.1.1                       78      high     raw smb negotiate
-445     open   microsoft-ds    SMB 2.1-3.1.1                       82      high     raw smb negotiate
+139     open   netbios-ssn     SMB 2.1                             78      high     SMB NEGOTIATE response; selected SMB 2.1
+445     open   microsoft-ds    SMB 2.1                             82      high     SMB NEGOTIATE response; selected SMB 2.1
 
 Host Exposure Summary
 - 10.0.11.6 | open ports: 4 | critical: ftp, microsoft-ds, ssh | exposure: high
@@ -442,10 +443,11 @@ When `-s` is enabled, gomap combines port-based hints and protocol/banner parsin
 - SSH/FTP/PostgreSQL/Redis/MySQL and other protocol banners.
 - SMB-oriented identification for `microsoft-ds` targets, including native dialect negotiation and conservative NetBIOS evidence.
 - SMB probes use bounded native connections; an unanswered negotiation produces a generic service hint rather than an OS assertion.
-- Native SMB negotiation reports an offered dialect (SMB 2.0.2 through 3.0.2), not the server's highest supported dialect or its operating system. Port 139 remains a low-confidence hint when no NetBIOS session is established.
+- Native SMB negotiation reports an offered dialect (SMB 2.0.2 through 3.0.2), the server GUID when nonzero, and the advertised signing policy. These are unauthenticated declarations, not the highest supported dialect, a signing-enforcement test or an OS/product identification. Port 139 first attempts one NetBIOS session request; rejected/retargeted sessions are not followed and remain low-confidence hints. Session setup, credential authentication and share enumeration are not performed.
 - TLS handshake metadata where applicable (`tls_version`, `tls_cipher`, ALPN, certificate issuer).
 - HTTPS probing includes TLS-wrapped application ports such as TCP/3920, TCP/4848, and TCP/8181, and reuses the successful HTTP TLS handshake metadata. Elasticsearch root JSON is checked before generic HTTP identification.
 - Native fingerprints cover GlassFish, OpenMQ/JMS, Java RMI, DCE/RPC, and IRC responses when the service discloses enough product information.
+- IRC recognizes explicit product/version tokens in supported `002`, `004` and `351` replies (including UnrealIRCd, InspIRCd, ratbox, Charybdis, Solanum, ngIRCd, hybrid and ircu). The selected complete line supplies both evidence and the unverified server name. Registration may answer at most two single-parameter `PING` messages on the same connection/deadline; it does not join channels, authenticate or send additional `VERSION` requests. Unknown products remain generic IRC, and TLS-only IRC is not newly supported by this exchange.
 - Deep HTTP evidence includes available `Server` and `Location` headers; redirects are reported, not followed. MySQL rejection packets expose their error code/message without inventing a server version.
 - Generic active probes for open ports without a known port mapping, useful when services run on non-standard ports. An open port that remains unrecognized is reported as `unknown` with low confidence; it is not treated as closed.
 
@@ -522,7 +524,7 @@ Non-standard port note:
 - Standalone SNMP classification validates bounded ASN.1 v1/v2c responses and plaintext v3 USM `noAuthNoPriv` responses/reports; it does not authenticate identity or expose communities, users, engine IDs or binding values. Non-minimal definite BER lengths are supported within bounds; indefinite lengths and constructed simple values are rejected. Deep scans can add correlated v2c/v3 discovery queries, while `--snmp-config` selects the separate authenticated SHA-256/SHA-512 session with optional AES-128. See [SNMP sessions](docs/SNMP_SESSIONS.md) and the [UDP variant matrix](docs/UDP_VALIDATION.md) for exact bounds and unsupported forms.
 - DNS, mDNS, and LLMNR classification uses the Go-native `golang.org/x/net/dns/dnsmessage` parser with bounded framing checks: section counts, names/compression, supported record bodies and lengths, response flags, and protocol-specific header/class rules. Validated shapes report only `DNS response`, `mDNS response`, or `LLMNR response` at medium confidence, not a server product/version or authenticated identity. Standalone shape checks do not correlate requests; runtime DNS replies are compared to the actual sent query as described below. Record names/values are not copied into identification metadata. See [DNS wire format](https://www.rfc-editor.org/rfc/rfc1035.html), [mDNS](https://www.rfc-editor.org/rfc/rfc6762.html), and [LLMNR](https://www.rfc-editor.org/rfc/rfc4795.html).
 - These DNS-format checks deliberately support a conservative subset up to 2048 bytes. Truncated packets, unsupported record bodies/classes, and tentative LLMNR replies remain low-confidence hints. No new mDNS/LLMNR queries or multicast listeners are added; their existing generic probes may elicit no reply.
-- NetBIOS name service on UDP/137 validates a bounded subset of positive NB/NBSTAT and negative name-query replies, based on [RFC 1002](https://www.rfc-editor.org/rfc/rfc1002.html). Deep scans use the correlated NBSTAT query described above; the default generic probe may elicit no reply. Metadata contains protocol/error labels, not Windows/Samba versions, hostnames, workgroups or MAC addresses. An application error does not mean a responsive port is closed. UDP/138 datagrams and TCP/139 sessions are outside these UDP/137 checks; see the [variant matrix](docs/UDP_VALIDATION.md).
+- NetBIOS name service on UDP/137 validates a bounded subset of positive NB/NBSTAT and negative name-query replies, based on [RFC 1002](https://www.rfc-editor.org/rfc/rfc1002.html). Deep scans use the correlated NBSTAT query described above and may report safe, unambiguous active computer and group names as unauthenticated evidence; group names do not prove domain membership. The computer name also populates hostname metadata. Default/controlled scans retain protocol/error labels only; statistics and MAC addresses are never disclosed, nor are Windows/Samba versions inferred. An application error does not mean a responsive port is closed. UDP/138 datagrams and TCP/139 sessions are outside these UDP/137 checks; see the [variant matrix](docs/UDP_VALIDATION.md).
 - NetBIOS redirects are recognized only when RFC 1002 section 4.2.15 flags and section counts match, with one IN-class NS record pointing to an encoded NetBIOS name and one matching IN-class A record. Targets must match exactly after name decompression. This conservative subset does not cover every redirect form or authenticate the sender. Redirects are never followed; names and destination addresses are not included in output.
 - Runtime matching checks actual sent query fields for DNS, compatible SNMP queries and optional NetBIOS NBSTAT. A mismatch keeps responsiveness but clears its version and lowers identification confidence. Unauthenticated matching stays medium confidence and does not prevent replay; default DNS/SNMPv1 identifiers remain fixed, while optional discovery uses random identifiers. Other probes lack usable correlation fields, including NTP's zero transmit timestamp. Authenticated SNMP uses its separate session checks. See the [UDP validation and unsupported-variant matrix](docs/UDP_VALIDATION.md).
 

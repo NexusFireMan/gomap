@@ -119,11 +119,16 @@ func (s *Scanner) scanUDPPort(port int, detectServices bool) ScanResult {
 	}
 
 	service, version, confidence, evidence := s.classifyUDPResponseForProbe(port, response, probe, detectServices)
+	hostname := ""
+	if port == 137 && detectServices && s.DeepVersion && !s.GhostMode {
+		hostname, _ = netbiosNodeIdentity(probe, response)
+	}
 	if detectServices && version == "" {
 		evidence = s.captureUnknownResponse(evidence, response)
 	}
 	return ScanResult{
 		Port:          port,
+		Hostname:      hostname,
 		IsOpen:        true,
 		State:         "open",
 		ServiceName:   service,
@@ -146,6 +151,17 @@ func (s *Scanner) classifyUDPResponseForProbe(port int, response, probe []byte, 
 		return service, "", "low", "UDP response received; protocol-shaped payload does not match sent probe fields"
 	}
 	if checked {
+		if port == 137 && s.DeepVersion && !s.GhostMode {
+			computer, group := netbiosNodeIdentity(probe, response)
+			identity := ""
+			if computer != "" {
+				identity += "; NetBIOS_Computer_Name=" + computer
+			}
+			if group != "" {
+				identity += "; NetBIOS_Group_Name=" + group
+			}
+			return service, version, "medium", version + "; sent probe fields matched" + identity + "; server-declared names, not authenticated"
+		}
 		if port == 161 && version == "SNMPv3 report (unauthenticated)" {
 			return service, version, "medium", version + "; discovery message ID matched; Report fields validated; not authenticated"
 		}
