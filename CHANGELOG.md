@@ -8,7 +8,12 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add opt-in disconnected Linux kernel tests for production SYN responses, privilege denial, native netlink rollback and real SIGINT/SIGTERM cleanup. Prove namespace isolation using inherited original namespace descriptors, reject forged child mode, preserve pre-existing addresses and validate socket cleanup without host-network fallback.
+- Add parser-tested authorized TCP/CIDR/UDP lab examples and a reproducible native-lab recipe with explicit platform and coverage limits.
+
 ### Changed
+
+- Separate completed Android release packaging/signing from pending execution CI, signed-update/device validation and the wider runtime matrix in the roadmap.
 
 ### Fixed
 

@@ -383,7 +383,7 @@ follow-up work and future changes must repeat the relevant checks.
 - Generic protocol evidence is not a product/OS assertion. Version/evidence strings and confidence may change conservatively while structured per-result schemas and CSV headers remain stable.
 - TLS and RDP certificate collection does not verify trust. Hostnames are observed names, not authenticated identities. AJP/JRMP/RPC/SMB versions describe protocols; IIS does not identify a Windows release.
 - Current SNMP auth/privacy algorithms, NetBIOS/Memcached reassembly and kernel-delegated IPv4/IPv6 fragment handling are bounded documented subsets, not universal support.
-- End-to-end SYN and native netlink rollback still require their separate disconnected privileged lab validation. This CONNECT regression changes no source addresses and cannot close those tasks.
+- The separate [December 17 native lab](NATIVE_LAB.md) validates bounded loopback SYN discovery, native netlink rollback and signal cleanup against the recorded Linux kernel. The historical CONNECT regressions above do not establish that result. Other kernels, two-node routing, loss/filtering and platform restrictions remain separate validation work.
 - Private scan data, arbitrary captured payloads and credentials must not enter commits or release assets. Checksums detect mismatched artifacts but are not themselves independent publisher authentication; APT signing has its separate trust model.
 
 These limitations belong in release notes. A blocked gate should remain explicit
