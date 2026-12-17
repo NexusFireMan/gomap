@@ -52,7 +52,7 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Keep identification evidence coherent when deduplicating observations; retain stronger confidence and avoid mixing TLS handshakes.
 - [x] Validate signal cleanup and error reporting in Linux subprocesses with fake address backends.
 - [x] Validate raw-socket deadlines and closure in an isolated loopback-only Linux namespace without sending probes.
-- [ ] Validate end-to-end SYN response handling and native netlink address rollback in a disposable, disconnected lab; lifecycle fixtures do not cover these kernel-level workflows.
+- [x] Validate production SYN discovery, permission denial, native netlink setup/partial rollback and SIGINT/SIGTERM cleanup against the real kernel in disposable user/network namespaces. Five race-detector repetitions passed on the recorded Linux system; this bounded loopback validation does not certify other kernels, routing or lossy networks. See the [native lab](docs/NATIVE_LAB.md).
 - [x] Add a global attempt budget covering discovery, retries, and additional service connections without replacing per-host pacing.
 - [x] Extend isolated SYN response fixtures and cleanup failure tests without privileged sockets or NIC changes.
 - [x] Add negative fixtures for malformed SIP/RTSP, RFB, and Memcached signatures and forged body headers.
@@ -95,7 +95,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Bound the UDP result queue by worker count and cover full-range/deduplication/state/concurrency behavior with deterministic fake probes.
 - [ ] Validate the development profile on physical Termux devices without root: DNS, Wi-Fi/VPN, TCP/UDP states, narrow text, interruption, background/power behavior and private output paths.
 - [ ] Measure resource use, sustained throughput and thermal/battery behavior on representative devices before claiming an optimized device-specific budget or enabling automatic selection.
-- [ ] Add Android execution CI and reviewed release artifacts/checksums/updater behavior after interoperability validation; cross-compilation alone is not runtime support.
+- [x] Publish reviewed signed/minified Android release artifacts, the pinned public certificate and unified checksums through protected release workflows (v2.7.0).
+- [ ] Add Android execution CI and validate signed-update behavior; build/JVM CI and published artifacts alone are not runtime-matrix support.
 - [x] Define an initial APK architecture and permission/lifecycle/storage contract; add a cancellation-aware, bounded CONNECT bridge reusing native primitives, deterministic negative/lifecycle fixtures and separately pinned binding tools. See the [Android guide](docs/ANDROID.md); the bridge alone is not runtime certification.
 - [x] Build a development ARM64/x86_64 AAR with real SDK/NDK, minimum Android 12/API 31 and no maximum SDK; add repeatable builds and deterministic ZIP/XML/ELF compatibility checks, including 16 KB LOAD alignment. This is static validation, not an APK or runtime matrix completion.
 - [x] Implement a minimal Kotlin/Compose development APK with minimum API 31/target API 37, explicit authorization, Start/Stop, state filters, partial coverage and private-by-default JSON export. Resolve the SDK package as `platforms;android-37.0`; add Android build/JVM-test/lint CI, compiled loopback instrumentation and native APK alignment checks. Host UI fixtures cover narrow screens and 200% text; they do not execute JNI on Android.
@@ -103,12 +104,12 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Add Custom/Common (1000)/All (65535) port profiles, editable one-shot active-network IP autofill, larger bounded scope, full-range indexed/coalesced UI data and streaming JSON export. Validate exact membership, 65535-row delivery/export and explicit safety failure without live targets; physical full-range resource and network/autofill validation remain pending.
 - [x] Apply the Android port-scan budget to responding hosts after CIDR discovery; cover sparse, empty and over-budget responding sets without network access, preserving skipped scope as unreported.
 - Record user-reported initial CONNECT/UI lifecycle/export success on Pixel 8 Pro/GrapheneOS/Android 17; this does not complete the multi-device/runtime acceptance matrix.
-- [ ] Execute the Android 12-17 runtime matrix on hardware/emulators: JNI loopback, permission denial/grant without automatic scans, lifecycle cancellation/rotation, document export, Wi-Fi/VPN changes and RSS/FD stability. Review pinned dependency update advisories, complete the distribution/license inventory and release signing before publishing an Android release.
+- [ ] Execute the Android 12-17 runtime matrix on hardware/emulators: JNI loopback, permission denial/grant without automatic scans, lifecycle cancellation/rotation, document export, Wi-Fi/VPN changes and RSS/FD stability. Keep dependency/security and license review current; v2.7.0 signing/distribution is completed separately from this broader runtime matrix.
 
 ## Documentation and Release Workflow
 
 - [x] Complete the current pre-release confidence inventory, final two-Metasploitable CONNECT/structured-output regression and changelog/known-limit review; retain preliminary failures and incomplete network coverage in [release readiness](docs/RELEASE_READINESS.md). This does not promote `main` or publish a release.
-- [ ] Add more lab-based examples for authorized environments.
+- [x] Add controlled-rate two-VM TCP triage, CIDR/JSON and small UDP recipes with explicit authorization/coverage limits, parser-tested commands and a fully disconnected native lab. See [authorized lab examples](docs/LAB_EXAMPLES.md).
 - [x] Keep README language focused on controlled-rate scanning, structured output, and automation-friendly workflows.
 - [x] Document a repeatable local-lab release regression/benchmark procedure, reporting template and explicit known limitations in [release readiness](docs/RELEASE_READINESS.md); executing the procedure is distinct from achieving complete network coverage.
 

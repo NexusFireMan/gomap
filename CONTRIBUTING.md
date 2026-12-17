@@ -56,7 +56,23 @@ rm -r "$test_dir"
 
 This test refuses the initial network namespace or a namespace with other interfaces. It opens an idle raw TCP socket, verifies its read deadline and closure, and checks the native netlink missing-interface error. It sends no packets and adds or removes no addresses. Systems that disable unprivileged user namespaces cannot run it; do not substitute the host network namespace.
 
-Successful lifecycle tests do not establish end-to-end SYN discovery accuracy or native netlink address rollback. Those remain separate validation tasks in a disposable, disconnected lab.
+Successful lifecycle tests alone do not establish end-to-end SYN discovery or
+native netlink rollback. Their separate opt-in kernel suite now covers these
+bounded workflows in automatically created, disconnected user/network
+namespaces:
+
+```bash
+GOMAP_RUN_ISOLATED_TESTS=1 GOTOOLCHAIN=go1.26.12 go test -race ./pkg/scanner \
+  -run '^TestIsolatedNative(SYN|Permission|Netlink|SignalCleanup)$' -count=5 -timeout=3m -v
+```
+
+Unlike the older lifecycle recipes, run this command directly, without an outer
+`unshare`: its launcher carries original namespace descriptors into each child
+and proves isolation before any native operation. It requires util-linux and
+enabled unprivileged namespaces, fails rather than falling back to the host,
+and changes loopback addresses only inside the disposable lab. See the
+[native-lab guard, cases and result](docs/NATIVE_LAB.md) and
+[authorized usage examples](docs/LAB_EXAMPLES.md).
 
 `TestIsolatedUDPStates` separately requires the same guards, brings up loopback only inside that disposable namespace, and creates local positive/silent UDP fixtures. It validates `open`, `open|filtered`, and `closed`, and observes a correlated kernel ICMP destination-unreachable/port-unreachable quotation ([RFC 792](https://www.rfc-editor.org/rfc/rfc792.html)). It changes no host NIC addresses and contacts no external targets. These Linux IPv4 results do not establish behavior under packet loss, firewall filtering, IPv6, other operating systems, or remote lab conditions.
 
@@ -90,7 +106,7 @@ go test -race ./pkg/scanner -run 'Test(AttemptLimiter|SYN|Managed|Cleanup)'
 
 These use virtual clocks, packet fixtures, and fake address backends. They cover shared pacing, invalid SYN responses, rollback, idempotent cleanup, and preservation of multiple cleanup errors. They do not validate real raw sockets, netlink permissions, or signal handling in the kernel.
 
-Privileged validation remains a separate, opt-in task in a disposable Linux VM or isolated network namespace with no external route. Check permission failures, response correlation, interruption cleanup, and preservation of pre-existing addresses; retain only redacted results. Do not mark this validation complete on the strength of simulated tests alone.
+For additional kernels/platforms, keep privileged validation opt-in inside a disposable Linux VM or isolated network namespace with no external route. Check permission failures, response correlation, interruption cleanup, and preservation of pre-existing addresses; retain only redacted results. The native-lab record is bounded to its actual environment; simulated tests alone cannot establish new kernel/platform support.
 
 Integration tests are opt-in and require live lab hosts:
 
