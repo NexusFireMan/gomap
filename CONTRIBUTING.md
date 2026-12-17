@@ -28,6 +28,20 @@ make ci
 Total coverage does not establish protocol
 accuracy or replace deterministic negative cases and isolated lab validation.
 
+CLI entry-point regressions exercise help/version/error exits in isolated
+subprocesses, with separate stdout/stderr assertions and a pre-existing output
+file preservation check:
+
+```bash
+go test -race ./cmd/gomap -run '^TestCLIEntryPoint' -count=3
+```
+
+These fixtures invoke no scans, update/removal/doctor command, sudo or external
+target. They call `Run` in the test executable, not a separately built release
+binary; scan dispatch and maintenance entry-point workflows remain separate
+validation tasks. Child-process execution does not itself establish parent
+statement-coverage totals.
+
 If `golangci-lint` is not available in your `PATH`, use the pinned binary installed in `./bin` when present:
 
 ```bash
