@@ -17,6 +17,8 @@ GoMap's roadmap focuses on improving reliability, test coverage, documentation, 
 - [x] Raise the enforced total statement coverage floor past 25% to 40%, consistently in local checks and CI.
 - [x] Raise the enforced total statement coverage floor to 60% with sufficient headroom and meaningful tests.
 - Integrated v2.5.0 validation reached 59.3% total coverage. Parser regressions do not imply complete installer/updater or CLI entry-point coverage; those remain follow-up work.
+- [x] Add deterministic installation inspection, doctor rendering and removal-policy regressions with temporary files/fake metadata: canonical alias deduplication, relative PATHs, multiarch package owners, unknown/failed ownership, command deadlines/output limits and partial-removal errors. Only disposable regular-file fixtures are actually removed; no live installations or sudo are exercised.
+- Privileged replacement/removal, updater fallback orchestration, package-manager interoperability and wider CLI entry-point coverage remain separate follow-up work; these fixtures do not certify elevated workflows or arbitrary process-tree cleanup.
 - Integrated Android, compact mobile reports and CLI timing validation reaches 75.1% total statement coverage; the enforced floor is 60%. This does not certify physical Android behavior or complete VPN coverage.
 
 ## Detection and Scan Reliability

@@ -128,11 +128,20 @@ hash -r
 - all detected `gomap` copies in common locations
 - the detected version of each copy
 - the probable origin (`apt`, `go install`, manual install, user-local binary)
-- whether `gomap --remove` can remove it safely
+- whether the copy is eligible for automatic removal
 
 Behavior note:
 - `gomap --remove` skips package-managed binaries such as `/usr/bin/gomap`
+- only regular files with a recognized `-v` response and no reported package owner are eligible; unknown versions or failed ownership checks require manual review
+- symlink aliases are deduplicated by resolved absolute target; removal acts on that target, not every alias
+- version commands have a two-second deadline; package queries have five seconds, with 16 KiB per output stream and bounded pipe cleanup
+- eligible-copy removal failures return an error even if another copy was removed successfully
 - to remove the APT installation itself, use `sudo apt remove gomap`
+
+These commands execute candidate binaries with `-v`; use a trusted `PATH` and
+trusted installation directories. Version text is not an authenticity check.
+See [installation diagnostics](docs/RELEASE_WORKFLOW.md#installation-diagnostics-and-removal)
+for the supported package-manager and validation scope.
 
 Example cleanup when an older user-local binary shadows the packaged one:
 

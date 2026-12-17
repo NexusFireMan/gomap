@@ -1,7 +1,7 @@
 package gomap
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,18 +20,22 @@ type gomapInstallation struct {
 	Version          string
 	PackageManaged   bool
 	PackageName      string
+	OwnershipUnknown bool
 	ProbableSource   string
 	RemovalSupported bool
 }
 
 func RunDoctor() error {
-	output.PrintBanner()
-	fmt.Printf("%s\n", output.Bold("Doctor"))
-
 	installs, err := detectGomapInstallations()
 	if err != nil {
 		return err
 	}
+	return printDoctorReport(installs)
+}
+
+func printDoctorReport(installs []gomapInstallation) error {
+	output.PrintBanner()
+	fmt.Printf("%s\n", output.Bold("Doctor"))
 	if len(installs) == 0 {
 		fmt.Printf("%s\n", output.StatusWarn("No gomap installations were found in PATH or common locations"))
 		return nil
@@ -67,6 +71,9 @@ func RunDoctor() error {
 		if inst.PackageManaged {
 			fmt.Printf("    package: %s\n", fallbackDoctorValue(inst.PackageName))
 		}
+		if inst.OwnershipUnknown {
+			fmt.Printf("    package: %s\n", output.Warning("ownership check failed; automatic removal disabled"))
+		}
 		if inst.PackageManaged {
 			fmt.Printf("    remove:  %s\n", output.Warning("managed by package manager; use sudo apt remove gomap"))
 		} else if inst.RemovalSupported {
@@ -88,13 +95,16 @@ func RunDoctor() error {
 }
 
 func RemoveGomap() error {
-	fmt.Println(output.Warning("⚠ Removing gomap from your system..."))
-	fmt.Println("")
-
 	installs, err := detectGomapInstallations()
 	if err != nil {
 		return err
 	}
+	return removeDetectedInstallations(installs, tryRemoveFromPath)
+}
+
+func removeDetectedInstallations(installs []gomapInstallation, remove func(string) bool) error {
+	fmt.Println(output.Warning("⚠ Removing gomap from your system..."))
+	fmt.Println("")
 	if len(installs) == 0 {
 		fmt.Println(output.Warning("⚠ Could not find gomap installation in PATH or common locations"))
 		fmt.Println(output.Info("Try `gomap --doctor` or `which -a gomap` to inspect your environment"))
@@ -103,17 +113,21 @@ func RemoveGomap() error {
 
 	var removed []string
 	var skipped []gomapInstallation
+	var failed []string
 
 	for _, inst := range installs {
 		if inst.PackageManaged {
 			skipped = append(skipped, inst)
 			continue
 		}
-		if !inst.RemovalSupported {
+		if !inst.RemovalSupported || inst.OwnershipUnknown {
+			fmt.Printf("%s\n", output.StatusWarn(fmt.Sprintf("Skipping %s: identity or package ownership not established; manual review required", inst.DisplayPath)))
 			continue
 		}
-		if tryRemoveFromPath(inst.Path) {
+		if remove(inst.Path) {
 			removed = append(removed, inst.DisplayPath)
+		} else {
+			failed = append(failed, inst.DisplayPath)
 		}
 	}
 
@@ -126,6 +140,9 @@ func RemoveGomap() error {
 	}
 	if len(skipped) > 0 {
 		fmt.Printf("%s\n", output.Info("Use `sudo apt remove gomap` to remove the package-managed installation"))
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("failed to remove gomap copies: %s", strings.Join(failed, ", "))
 	}
 
 	if len(removed) == 0 {
@@ -140,8 +157,14 @@ func RemoveGomap() error {
 func detectGomapInstallations() ([]gomapInstallation, error) {
 	candidates := candidateBinaryPaths()
 	activePath, _ := exec.LookPath("gomap")
-	activeEval, _ := filepath.EvalSymlinks(activePath)
 	pathSet := pathBinarySet()
+	return inspectGomapInstallations(candidates, activePath, pathSet, readBinaryVersion, packageOwner), nil
+}
+
+func inspectGomapInstallations(candidates []string, activePath string, pathSet map[string]bool,
+	readVersion func(string) (string, error), owner func(string) (string, bool, error),
+) []gomapInstallation {
+	activeEval := resolvedInstallationPath(activePath)
 
 	seen := map[string]bool{}
 	installs := make([]gomapInstallation, 0, len(candidates))
@@ -150,35 +173,51 @@ func detectGomapInstallations() ([]gomapInstallation, error) {
 		if strings.TrimSpace(candidate) == "" {
 			continue
 		}
-		resolved, err := filepath.EvalSymlinks(candidate)
-		if err != nil {
-			resolved = candidate
-		}
-		if seen[resolved] {
+		resolved := resolvedInstallationPath(candidate)
+		if resolved == "" || seen[resolved] {
 			continue
 		}
-		if _, err := os.Stat(resolved); err != nil {
+		if info, err := os.Stat(resolved); err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		seen[resolved] = true
 
-		version, _ := readBinaryVersion(resolved)
-		pkgName, pkgManaged := packageOwner(resolved)
+		version, versionErr := readVersion(resolved)
+		if versionErr != nil {
+			version = ""
+		}
+		pkgName, pkgManaged, ownerErr := owner(resolved)
 		installs = append(installs, gomapInstallation{
 			Path:             resolved,
 			DisplayPath:      displayPath(resolved),
-			Active:           resolved == activeEval || candidate == activePath,
+			Active:           resolved == activeEval,
 			InPath:           pathSet[resolved] || pathSet[candidate],
 			Exists:           true,
 			Version:          version,
 			PackageManaged:   pkgManaged,
 			PackageName:      pkgName,
+			OwnershipUnknown: ownerErr != nil,
 			ProbableSource:   probableInstallSource(resolved, pkgManaged, pkgName),
-			RemovalSupported: !pkgManaged,
+			RemovalSupported: !pkgManaged && ownerErr == nil && versionErr == nil && version != "",
 		})
 	}
 
-	return installs, nil
+	return installs
+}
+
+func resolvedInstallationPath(path string) string {
+	if strings.TrimSpace(path) == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return ""
+	}
+	return resolved
 }
 
 func pathBinarySet() map[string]bool {
@@ -187,7 +226,7 @@ func pathBinarySet() map[string]bool {
 		for _, dir := range filepath.SplitList(pathEnv) {
 			bin := filepath.Join(dir, "gomap")
 			out[bin] = true
-			if resolved, err := filepath.EvalSymlinks(bin); err == nil {
+			if resolved := resolvedInstallationPath(bin); resolved != "" {
 				out[resolved] = true
 			}
 		}
@@ -226,27 +265,38 @@ func candidateBinaryPaths() []string {
 	return paths
 }
 
-func packageOwner(path string) (string, bool) {
-	cmd := exec.Command("dpkg", "-S", path)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return "", false
+func packageOwner(path string) (string, bool, error) {
+	data, stderr, err := runDiagnosticCommand(packageQueryTimeout, "dpkg", "-S", "--", path)
+	if err != nil {
+		var exit *exec.ExitError
+		noMatch := strings.TrimSpace(string(stderr)) == "dpkg-query: no path found matching pattern "+path
+		if errors.Is(err, exec.ErrNotFound) || errors.As(err, &exit) && exit.ExitCode() == 1 && len(data) == 0 && noMatch {
+			return "", false, nil
+		}
+		return "", false, err
 	}
-	line := strings.TrimSpace(stdout.String())
-	if line == "" {
-		return "", false
+	name, ok := parsePackageOwner(string(data), path)
+	if !ok {
+		return "", false, fmt.Errorf("unrecognized package ownership response")
 	}
-	parts := strings.SplitN(line, ":", 2)
-	if len(parts) == 0 {
-		return "", false
+	return name, true, nil
+}
+
+func parsePackageOwner(text, path string) (string, bool) {
+	var owners []string
+	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+		name, reported, ok := strings.Cut(line, ": ")
+		if !ok || name == "" || filepath.Clean(reported) != filepath.Clean(path) {
+			return "", false
+		}
+		for _, c := range name {
+			if c < 32 || c > 126 {
+				return "", false
+			}
+		}
+		owners = append(owners, name)
 	}
-	name := strings.TrimSpace(parts[0])
-	if name == "" {
-		return "", false
-	}
-	return name, true
+	return strings.Join(owners, ", "), len(owners) > 0
 }
 
 func probableInstallSource(path string, pkgManaged bool, pkgName string) string {
@@ -317,7 +367,7 @@ func fallbackDoctorValue(value string) string {
 }
 
 func tryRemoveFromPath(path string) bool {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
 		return false
 	}
 
@@ -326,12 +376,12 @@ func tryRemoveFromPath(path string) bool {
 	}
 
 	if os.Geteuid() == 0 {
-		return os.Remove(path) == nil
+		return false
 	}
 
 	fmt.Println(output.Info("🔐 Requesting sudo to remove system-wide installation..."))
 
-	cmd := exec.Command("sudo", "rm", "-f", path)
+	cmd := exec.Command("sudo", "rm", "-f", "--", path)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -339,6 +389,6 @@ func tryRemoveFromPath(path string) bool {
 		return true
 	}
 
-	cmd = exec.Command("sudo", "-n", "rm", "-f", path)
+	cmd = exec.Command("sudo", "-n", "rm", "-f", "--", path)
 	return cmd.Run() == nil
 }

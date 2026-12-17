@@ -8,9 +8,15 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add deterministic installation/doctor/removal regressions using temporary files, fake metadata and bounded local command fixtures; cover alias deduplication, relative PATHs, multiarch package ownership, failure policy, output limits and timeouts without touching real installations or invoking sudo.
+
 ### Changed
 
+- Restrict automatic removal to recognized regular-file installations with no reported package owner and a successful ownership check; leave unknown versions/ownership for manual review. Bound version commands to two seconds and package queries to five seconds, with 16 KiB per stdout/stderr stream and bounded pipe cleanup.
+
 ### Fixed
+
+- Preserve multiarch package owner names, reject mismatched/unknown ownership responses, canonicalize installation aliases/active paths, reject directories and direct symlink removal, and report eligible-copy removal failures even after another copy succeeds. Reject control-containing version tokens and discard failed command output as version evidence.
 
 ## [2.7.0] - 2026-12-11
 

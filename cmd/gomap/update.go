@@ -532,8 +532,7 @@ var ansiRegex = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 var versionRegex = regexp.MustCompile(`(?m)^\s*(?:gomap version|gomap:)\s*([^\s]+)\s*$`)
 
 func readBinaryVersion(path string) (string, error) {
-	cmd := exec.Command(path, "-v")
-	out, err := cmd.Output()
+	out, _, err := runDiagnosticCommand(diagnosticCommandTimeout, path, "-v")
 	if err != nil {
 		return "", err
 	}
@@ -542,7 +541,13 @@ func readBinaryVersion(path string) (string, error) {
 	if len(matches) != 2 {
 		return "", fmt.Errorf("could not parse version output from %s", path)
 	}
-	return strings.TrimSpace(matches[1]), nil
+	version := strings.TrimSpace(matches[1])
+	for _, c := range []byte(version) {
+		if c < 33 || c > 126 {
+			return "", fmt.Errorf("unsafe version token from %s", path)
+		}
+	}
+	return version, nil
 }
 
 // PrintVersion prints the version information

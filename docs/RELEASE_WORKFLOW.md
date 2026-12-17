@@ -302,3 +302,43 @@ gpgv --keyring /usr/share/keyrings/gomap-archive-keyring.gpg InRelease
 Use authorized lab systems for installation checks.
 
 The signature check assumes the trusted repository keyring was installed first. `InRelease` is signed metadata, not a public key. The self-updater requires a downloaded, matching checksum before extracting a release binary; a failure can trigger the documented `go install` fallback.
+
+### Installation Diagnostics And Removal
+
+`--doctor` and `--remove` inspect regular-file candidates from PATH/common
+locations, resolving absolute targets and deduplicating symlink aliases.
+They execute candidate binaries with `-v`; use trusted directories and PATH,
+especially with elevated privileges. A recognized version is a declaration,
+not proof that the executable is an authentic GoMap build.
+
+Version subprocesses have a two-second deadline, package queries five seconds.
+Each stdout/stderr stream is capped at 16 KiB; inherited-pipe cleanup is bounded
+with a 100 ms wait delay. Oversized, failed or timed-out version results are
+not used as version evidence. These limits are per command, not a total doctor
+budget, and do not guarantee termination of arbitrary descendant process trees.
+
+Package detection currently uses `dpkg -S` with the C locale. Matching ownership
+responses preserve multiarch names (`gomap:amd64`). Only the explicit no-match
+diagnostic is treated as unowned after a failed query; other failures, malformed
+results and mismatched paths disable automatic removal. If dpkg is unavailable,
+this lookup reports no supported package owner; that does not establish absence
+of ownership by RPM, Homebrew or another unsupported package manager.
+
+Removal skips reported package-managed copies and candidates without a recognized
+version or with unresolved ownership. Skips are reported for manual review.
+For eligible copies, any removal failure produces an error even if other copies
+were removed. Direct removal rejects directories and symlinks before attempting
+deletion; discovered aliases refer to their resolved target, which may leave
+dangling links after removal. Concurrent filesystem changes are not prevented.
+
+Regression fixtures exercise metadata decisions, report rendering, command
+limits and removal of disposable regular files only:
+
+```bash
+go test -race ./cmd/gomap -run 'TestInstallation|TestDiagnostic' -count=10
+make ci
+```
+
+They do not run real installation discovery/removal, real package queries or
+sudo, and do not certify elevated replacement/removal, package-manager
+interoperability or the complete updater fallback workflow.

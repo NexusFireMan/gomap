@@ -46,3 +46,13 @@ Out of scope:
 ## Responsible Use
 
 GoMap must only be used on systems and networks you own or are authorized to test.
+
+## Local Installation Commands
+
+Installation diagnosis/removal executes candidate binaries with `-v`. Keep PATH
+and installation directories trusted; do not run these commands with elevated
+privileges in an untrusted environment. Version text is not an authenticity
+check. Package ownership detection currently covers dpkg only, not every package
+manager. Review `--doctor` before cleanup and use the owning package manager for
+packaged installations. Command limits and deterministic fixtures do not certify
+arbitrary process-tree cleanup or resistance to concurrent filesystem changes.
