@@ -1,9 +1,6 @@
 package gomap
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -184,7 +181,6 @@ func updateUsingReleaseAsset() error {
 	if err := extractBinaryFromArchive(archivePath, binPath); err != nil {
 		return fmt.Errorf("failed to extract binary: %w", err)
 	}
-	_ = os.Chmod(binPath, 0o755)
 
 	installedVersion, _ := readBinaryVersion(binPath)
 	fmt.Printf("%s\n", output.StatusOK(fmt.Sprintf("Downloaded release %s asset: %s", rel.TagName, archiveName)))
@@ -240,17 +236,29 @@ func fetchLatestRelease() (githubRelease, error) {
 }
 
 func pickReleaseAssets(rel githubRelease) (archiveName, archiveURL, checksumURL string) {
-	expectedCore := "_" + runtime.GOOS + "_" + runtime.GOARCH
+	if !releaseTagRegex.MatchString(rel.TagName) {
+		return "", "", ""
+	}
 	expectedExt := ".tar.gz"
 	if runtime.GOOS == "windows" {
 		expectedExt = ".zip"
 	}
 
+	expectedName := "gomap_" + strings.TrimPrefix(rel.TagName, "v") + "_" + runtime.GOOS + "_" + runtime.GOARCH + expectedExt
+	archiveFound, checksumFound := false, false
 	for _, a := range rel.Assets {
-		switch {
-		case a.Name == "checksums.txt":
+		switch a.Name {
+		case "checksums.txt":
+			if checksumFound {
+				return "", "", ""
+			}
+			checksumFound = true
 			checksumURL = a.BrowserDownloadURL
-		case strings.Contains(a.Name, expectedCore) && strings.HasSuffix(a.Name, expectedExt):
+		case expectedName:
+			if archiveFound {
+				return "", "", ""
+			}
+			archiveFound = true
 			archiveName = a.Name
 			archiveURL = a.BrowserDownloadURL
 		}
@@ -299,9 +307,18 @@ func verifyChecksum(archivePath, archiveName, checksumsPath string) error {
 			continue
 		}
 		parts := strings.Fields(line)
-		if len(parts) >= 2 && parts[len(parts)-1] == archiveName {
+		if len(parts) >= 2 && strings.TrimPrefix(parts[len(parts)-1], "*") == archiveName {
+			if len(parts) != 2 {
+				return fmt.Errorf("invalid checksum record for %s", archiveName)
+			}
+			if expected != "" {
+				return fmt.Errorf("duplicate checksum for %s", archiveName)
+			}
+			decoded, err := hex.DecodeString(parts[0])
+			if err != nil || len(decoded) != sha256.Size {
+				return fmt.Errorf("invalid SHA-256 checksum for %s", archiveName)
+			}
 			expected = parts[0]
-			break
 		}
 	}
 	if expected == "" {
@@ -322,83 +339,6 @@ func verifyChecksum(archivePath, archiveName, checksumsPath string) error {
 		return fmt.Errorf("checksum mismatch: expected %s, got %s", expected, actual)
 	}
 	return nil
-}
-
-func extractBinaryFromArchive(archivePath, dstBinary string) error {
-	if strings.HasSuffix(archivePath, ".zip") {
-		return extractBinaryFromZip(archivePath, dstBinary)
-	}
-	if strings.HasSuffix(archivePath, ".tar.gz") {
-		return extractBinaryFromTarGz(archivePath, dstBinary)
-	}
-	return fmt.Errorf("unsupported archive format: %s", archivePath)
-}
-
-func extractBinaryFromTarGz(archivePath, dstBinary string) error {
-	f, err := os.Open(archivePath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = gz.Close() }()
-
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		name := filepath.Base(hdr.Name)
-		if name == "gomap" || name == "gomap.exe" {
-			outFile, err := os.Create(dstBinary)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = outFile.Close() }()
-			if _, err := io.Copy(outFile, tr); err != nil {
-				return err
-			}
-			return nil
-		}
-	}
-	return fmt.Errorf("gomap binary not found in tar.gz")
-}
-
-func extractBinaryFromZip(archivePath, dstBinary string) error {
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = zr.Close() }()
-
-	for _, f := range zr.File {
-		name := filepath.Base(f.Name)
-		if name == "gomap" || name == "gomap.exe" {
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			defer func() { _ = rc.Close() }()
-
-			outFile, err := os.Create(dstBinary)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = outFile.Close() }()
-			if _, err := io.Copy(outFile, rc); err != nil {
-				return err
-			}
-			return nil
-		}
-	}
-	return fmt.Errorf("gomap binary not found in zip")
 }
 
 func runGoInstallLatest(useDirectProxy bool) error {
@@ -529,6 +469,7 @@ func replaceBinaryAtomicallyWithSudo(src, dst string) error {
 }
 
 var ansiRegex = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+var releaseTagRegex = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
 var versionRegex = regexp.MustCompile(`(?m)^\s*(?:gomap version|gomap:)\s*([^\s]+)\s*$`)
 
 func readBinaryVersion(path string) (string, error) {
