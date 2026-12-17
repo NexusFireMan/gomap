@@ -8,6 +8,8 @@ Note: this changelog is maintained from this point forward in the project histor
 
 ### Added
 
+- Add isolated subprocess regressions for CLI help/version/error exit codes, stdout/stderr routing, validation before version handling and preservation of an existing output file. Fixtures invoke no scans, external targets or installation/update/removal operations; production behavior is unchanged.
+
 ### Changed
 
 ### Fixed
